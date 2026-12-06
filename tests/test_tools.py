@@ -192,6 +192,19 @@ def test_mix_rate_shock_raises_payment_of_variable_mix():
     assert flexible["payment_after_shock"] > flexible["payment_now"]
 
 
+def test_mix_pti_by_year_matches_now_and_5_years():
+    for a in tools.build_mix(104)["alternatives"]:
+        by_year = {row["year"]: row["pti"] for row in a["pti_by_year"]}
+        assert by_year[0] == a["pti_now"]
+        assert by_year[5] == a["pti_in_5_years"]
+        assert len(a["pti_by_year"]) == 11          # years 0..10 (term 18 > 10)
+
+
+def test_mix_pti_by_year_stops_at_term():
+    a = tools.build_mix(104, years=6)["alternatives"][0]
+    assert [row["year"] for row in a["pti_by_year"]] == list(range(7))
+
+
 def test_mix_exactly_one_cheapest_marked_ok():
     alts = tools.build_mix(104)["alternatives"]
     cheapest = min(alts, key=lambda a: a["total_interest"])
