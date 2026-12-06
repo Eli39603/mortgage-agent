@@ -13,18 +13,12 @@ import agent
 import intake
 import tools
 
-MODELS = [
-    "nvidia/nemotron-3.5-super-vl:free",
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "baidu/ernie-5.5-flash-preview:free",
-]
 EXAMPLES = [
     "נתח את לקוח 104 והמלץ על תמהיל.",
     "נתח את לקוח 143. יש משהו בתוכניות שלו שמשנה את ההמלצה?",
     "לקוח 144 כתב בשאלון על שינוי בעבודה. איזה תמהיל מתאים לו?",
     "לקוחה 117 לא רוצה החזר חודשי מעל 5,500 ₪. איזה תמהיל מתאים לה?",
     "מה יקרה לחלופות של לקוח 104 אם הריבית תעלה ב-3%?",
-    "לקוח 145 רוצה לסיים את המשכנתא תוך 20 שנה. אילו מסלולים כדאי?",
 ]
 MARKS = {"ok": "✔", "warn": "⚠", "fail": "✘", None: ""}
 ALT_LABEL = tools.ALT_LABELS_HE
@@ -37,7 +31,7 @@ EMPLOYMENT_HE = {"salaried": "שכיר/ה", "self_employed": "עצמאי/ת"}
 DWELLING_HE = {"sole": "דירה יחידה", "replacement": "דירה חלופית (משפרי דיור)", "investment": "דירה להשקעה"}
 
 st.set_page_config(page_title="יועץ תמהיל משכנתא", page_icon="🏠", layout="wide",
-                   initial_sidebar_state="collapsed")
+                   initial_sidebar_state="expanded")
 
 # Requirement 8: Hebrew, right-to-left. Plus the visual style: light landing-page look,
 # navy text, green accent, amber call-to-action, large rounded cards.
@@ -48,15 +42,15 @@ st.markdown("""
 html, body, .stApp, .stApp p, .stApp div, .stApp li, .stApp label, .stApp button, .stApp input, .stApp textarea,
 .stApp h1, .stApp h2, .stApp h3, .stApp span:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded)
 {font-family: 'Noto Sans Hebrew', 'Segoe UI', Arial, sans-serif !important;}
-.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stPopoverBody"] {direction: rtl; text-align: right;}
+.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stSidebar"] {direction: rtl; text-align: right;}
 [data-testid="stTable"], [data-testid="stDataFrame"], [data-testid="stVegaLiteChart"], pre, code {direction: ltr;}
 .stApp {background: radial-gradient(1200px 500px at 50% -120px, #E7F6EE 0%, #F8FBF9 55%, #FFFFFF 100%);}
-#MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"],
-[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] {display: none !important;}
+#MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display: none !important;}
+[data-testid="stSidebar"] {background: #fff; border-left: 1px solid var(--line); direction: rtl; text-align: right;}
 header[data-testid="stHeader"] {background: transparent;}
 .block-container {padding-top: 3.2rem; max-width: 1120px;}
 [data-testid="stBottomBlockContainer"] {max-width: 1120px; margin: 0 auto; padding-left: 5rem; padding-right: 5rem;}
-.stButton button, [data-testid="stPopover"] button {border-radius: 14px; font-weight: 600;}
+.stButton button {border-radius: 14px; font-weight: 600;}
 
 /* top bar */
 .brand {font-weight: 900; font-size: 1.6rem; color: var(--navy); letter-spacing: -.5px;}
@@ -65,12 +59,12 @@ header[data-testid="stHeader"] {background: transparent;}
 .topline {border-bottom: 1px solid var(--line); margin: 6px 0 10px 0;}
 
 /* navigation links */
-.st-key-nav_chat, .st-key-nav_intake, .st-key-nav_settings {display: flex; align-items: center; justify-content: center;}
-.st-key-nav_chat button, .st-key-nav_intake button, .st-key-nav_settings button {
+.st-key-nav_chat, .st-key-nav_intake {display: flex; align-items: center; justify-content: center;}
+.st-key-nav_chat button, .st-key-nav_intake button {
     background: transparent !important; border: none !important; box-shadow: none !important;
     border-bottom: 2px solid transparent !important; border-radius: 0 !important; color: var(--navy) !important;
     font-weight: 600 !important; font-size: 1rem !important; padding: 6px 2px !important; min-height: 0 !important;}
-.st-key-nav_chat button:hover, .st-key-nav_intake button:hover, .st-key-nav_settings button:hover {color: var(--green) !important;}
+.st-key-nav_chat button:hover, .st-key-nav_intake button:hover {color: var(--green) !important;}
 
 /* hero */
 .hero {position: relative; text-align: center; padding: 46px 20px 22px 20px; overflow: hidden;}
@@ -136,29 +130,21 @@ def new_conversation() -> None:
 if "messages" not in st.session_state:
     new_conversation()
     st.session_state.mode = CHAT
-    st.session_state.model = MODELS[0]
+    st.session_state.model = agent.DEFAULT_MODEL if agent.DEFAULT_MODEL in agent.MODELS else agent.MODELS[0]
     st.session_state.new_client = None
     st.session_state.saved_client = None
 
 if st.session_state.get("switch_to"):
     st.session_state.mode = st.session_state.pop("switch_to")
 
-# ---------- top bar: brand, screens, settings (requirement 6: model picker; 1: new conversation) ----------
 def go(mode: str) -> None:
     st.session_state.mode = mode
 
 
-# Site-style navigation: plain text links, the current screen in green with an underline.
-active = "nav_chat" if st.session_state.mode == CHAT else "nav_intake"
-top = st.columns([5.6, 1, 1, 1], vertical_alignment="center")
-top[0].markdown(f"<style>.st-key-{active} button {{color: var(--green) !important; "
-                f"border-bottom: 2px solid var(--green) !important;}}</style>"
-                '<div class="brand">Mix<span>Advisor</span><small>כלי עזר ליועצי משכנתאות</small></div>',
-                unsafe_allow_html=True)
-top[1].button("דף הבית", key="nav_chat", on_click=go, args=(CHAT,), type="tertiary")
-top[2].button("לקוח חדש", key="nav_intake", on_click=go, args=(INTAKE,), type="tertiary")
-with top[3].container(key="nav_settings"), st.popover("הגדרות"):
-    st.selectbox("מודל", MODELS, key="model")
+# ---------- sidebar: requirement 6 (model picker) and 1 ("new conversation") ----------
+with st.sidebar:
+    st.markdown("### הגדרות")
+    st.selectbox("מודל", agent.MODELS, key="model")
     if st.button("🆕 שיחה חדשה", use_container_width=True):
         new_conversation()
         st.session_state.mode = CHAT
@@ -166,6 +152,17 @@ with top[3].container(key="nav_settings"), st.popover("הגדרות"):
     st.caption("האפליקציה רצה בשכבה חינמית: אחרי זמן ללא שימוש היא נרדמת, "
                "והטעינה הראשונה עשויה לקחת כדקה.")
 model = st.session_state.model
+
+
+# Site-style navigation: plain text links, the current screen in green with an underline.
+active = "nav_chat" if st.session_state.mode == CHAT else "nav_intake"
+top = st.columns([6.6, 1, 1], vertical_alignment="center")
+top[0].markdown(f"<style>.st-key-{active} button {{color: var(--green) !important; "
+                f"border-bottom: 2px solid var(--green) !important;}}</style>"
+                '<div class="brand">Mix<span>Advisor</span><small>כלי עזר ליועצי משכנתאות</small></div>',
+                unsafe_allow_html=True)
+top[1].button("דף הבית", key="nav_chat", on_click=go, args=(CHAT,), type="tertiary")
+top[2].button("לקוח חדש", key="nav_intake", on_click=go, args=(INTAKE,), type="tertiary")
 st.markdown('<div class="topline"></div>', unsafe_allow_html=True)
 
 WAVE = ('<svg class="wave" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">'

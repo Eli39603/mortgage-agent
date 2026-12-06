@@ -48,7 +48,7 @@ advisor question ──► agent loop (agent.py, max 6 steps) ──► LLM (Ope
 loan-to-value ≤ 75% / 70% / 50% (sole / replacement / investment), at least 1/3 fixed rate, term ≤ 30 years.
 **Stated assumption:** CPI-linked tracks are indexed by 2%/year for total cost only.
 
-Full specification: [SPEC.md](SPEC.md).
+Full specification: [SPEC.md](SPEC.md). A one-page overview of the project structure: [docs/structure.html](docs/structure.html).
 
 ## Setup
 

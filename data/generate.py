@@ -6,7 +6,11 @@ Same seed -> same files. All values are synthetic; rates are illustrative only.
 
 import csv
 import random
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import tools  # noqa: E402  (same Spitzer formula as the agent's tools)
 
 SEED = 42
 N_RANDOM_CLIENTS = 36
@@ -116,12 +120,6 @@ def round_to(value: float, step: int) -> int:
     return int(round(value / step) * step)
 
 
-def annuity_factor(annual_rate: float, years: int) -> float:
-    """Monthly payment per 1 ILS of loan (Spitzer)."""
-    r, n = annual_rate / 12, years * 12
-    return r / (1 - (1 + r) ** -n)
-
-
 def outlook_for(rng: random.Random, occupation: str, growth: float) -> str:
     if occupation == "pensioner":
         return rng.choice(["stable", "stable", "down"])
@@ -158,7 +156,7 @@ def random_client(rng: random.Random, client_id: int) -> dict:
     # Size the loan so the target payment-to-income is realistic (25%-45%),
     # using an average rate of 4.5% only for sizing; tools recompute everything.
     target_pti = rng.uniform(0.25, 0.45)
-    loan = net_income * target_pti / annuity_factor(0.045, goal_years)
+    loan = net_income * target_pti / tools.monthly_payment(1, 0.045, goal_years)
     ltv = rng.uniform(*LTV_RANGE[dwelling_type])
     property_price = round_to(loan / ltv, 50_000)
     equity = round_to(property_price * (1 - ltv), 10_000)
