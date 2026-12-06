@@ -98,4 +98,5 @@ Report draft: [docs/report.md](docs/report.md) · [Hebrew](docs/report.he.md).
 - [x] Evaluation set (40 questions) and code
 - [ ] Evaluation runs on 2 models (free tier: 50 requests/day)
 - [x] Landing page and report draft
-- [ ] Deployment (Streamlit Community Cloud) and GitHub Pages
+- [x] Deployment (Streamlit Community Cloud)
+- [ ] GitHub Pages

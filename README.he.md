@@ -109,6 +109,7 @@ python data/generate.py           # יצירה מחדש של הנתונים
 - [x] סט הערכה (40 שאלות) והקוד שלו
 - [ ] הרצות הערכה על 2 מודלים (שכבה חינמית: 50 בקשות ביום)
 - [x] עמוד נחיתה וטיוטת דוח
-- [ ] העלאה ל-Streamlit Community Cloud ו-GitHub Pages
+- [x] העלאה ל-Streamlit Community Cloud
+- [ ] GitHub Pages
 
 </div>
