@@ -3,7 +3,7 @@
 # סוכן לבניית תמהיל משכנתא: דוח פרויקט (טיוטה)
 
 *מודלי שפה וסוכנים ממוחשבים, אוניברסיטת אריאל. צוות: TODO.*
-*מאגר: https://github.com/Eli39603/mortgage-agent · הדגמה: https://mortgage-mix-advisor.streamlit.app · עמוד נחיתה: TODO*
+*מאגר: https://github.com/Eli39603/mortgage-agent · הדגמה: https://mortgage-advisor-agent.streamlit.app · עמוד נחיתה: TODO*
 
 > סעיפים שמסומנים **TODO** יושלמו אחרי הרצות ההערכה (שכבה חינמית: 50 בקשות ביום).
 

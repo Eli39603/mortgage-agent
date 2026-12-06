@@ -1,7 +1,7 @@
 # Mortgage Mix Advisor Agent — Project Report (draft)
 
 *Language Models and Computerized Agents, Ariel University. Team: TODO.*
-*Repo: https://github.com/Eli39603/mortgage-agent · Demo: https://mortgage-mix-advisor.streamlit.app · Landing page: TODO*
+*Repo: https://github.com/Eli39603/mortgage-agent · Demo: https://mortgage-advisor-agent.streamlit.app · Landing page: TODO*
 
 > Sections marked **TODO** are filled after the evaluation runs (free tier: 50 requests/day).
 
