@@ -1,42 +1,47 @@
 # CLAUDE.md
 
 ## Overview
-AI agent that helps a mortgage advisor diagnose one client and compare 3 mortgage-mix
-alternatives. The agent recommends; the advisor decides. Full requirements: `SPEC.md`.
-Academic simulation — synthetic data, simplified Bank of Israel Directive 329 rules.
+AI agent that helps a mortgage advisor analyze a new client's questionnaire and compare
+3 mortgage-mix alternatives. Tools compute a risk profile and recommend; the advisor decides.
+Full requirements: `SPEC.md`. Academic simulation — synthetic data, simplified Bank of Israel
+Directive 329 rules. Free LLM tiers only: no paid API, no credits.
 
 ## Stack
 - Python 3.11
-- `openai` SDK as an OpenAI-compatible client to a free LLM provider (`BASE_URL`, `MODEL`, `API_KEY` from `.env`)
-- Streamlit (UI), pandas (data), pytest (tests), python-dotenv
+- `openai` SDK as an OpenAI-compatible client to OpenRouter free models (`OPENROUTER_API_KEY`, `BASE_URL`, `MODEL` from `.env`)
+- Streamlit + Altair (UI), pandas, pytest, python-dotenv, matplotlib (evaluation chart)
 
 ## Code conventions
-- Every tool is a pure, deterministic function that returns a JSON-serializable dict.
+- Every agent tool is a pure, deterministic function that returns a JSON-serializable dict.
 - On failure a tool returns `{"error": "<message>"}`; it never raises to the agent loop.
 - All calculations live in tools. The system prompt never asks the model to compute.
-- Money in ILS as integers; rates as decimals (0.045, not 4.5).
+- Money in ILS as integers; rates and shares as decimals (0.045, not 4.5).
 - Type hints on every public function.
 
 ## Structure
 ```
-data/generate.py      # creates the CSV files with a fixed seed
-data/*.csv            # generated data (clients, tracks, income_growth, proposals)
-tools.py              # the 4 tools
-agent.py              # agent loop (max 6 steps) + system prompt
-app.py                # Streamlit UI
-tests/                # pytest unit tests for the tools
-eval/                 # evaluation set, is_correct, results, Wilson intervals
+data/generate.py      # creates the CSV files with a fixed seed (anchor clients 104, 117, 120-123, 143-148)
+data/*.csv            # clients (questionnaires), tracks, income_growth, proposals
+tools.py              # the 4 agent tools + risk_profile
+intake.py             # new-client questionnaire validation and saving (UI only, not an agent tool)
+agent.py              # agent loop (max 6 model calls), system prompt, tool schemas
+app.py                # Streamlit UI: chat + questionnaire
+tests/                # pytest: tools, intake, agent loop (fake model), scorer
+eval/                 # questions.json, scoring.py, run_eval.py, report.py, results/
+docs/                 # GitHub Pages landing page and report
 ```
 
 ## Do / Don't
 - Do read `SPEC.md` before changing a tool; expected values in tests come from the spec, not from the code.
-- Do keep 2-4 tools.
+- Do keep exactly 4 agent tools.
+- Do regenerate data with `python data/generate.py` and re-check eval oracles after changing tools or data.
 - Don't commit `.env` or any API key.
-- Don't write to `data/proposals.csv` except through `save_proposal` after UI confirmation.
+- Don't write to `data/*.csv` except through `save_proposal` / `intake.add_client` after UI confirmation.
 - Don't change or delete existing tests to make code pass.
 - Don't commit directly to `main`; work on a branch and open a PR.
 
 ## Testing
-- `pytest` from the repo root.
+- `pytest -q` from the repo root (no API key needed).
 - Each tool gets tests in 5 categories: normal, boundary, empty/missing, invalid, business rule.
-- Agent answers are measured by the evaluation set in `eval/`, not by unit tests.
+- Agent answers are measured by the evaluation set: `python eval/run_eval.py --model <id>`
+  (resumable, 50 free requests/day), then `python eval/report.py`.

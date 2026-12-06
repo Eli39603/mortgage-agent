@@ -29,7 +29,7 @@ def test_wilson_empty():
 
 
 def test_correct_run():
-    run = {"steps": [mix_step(years=18)], "answer": "המלצה: שמרנית\nההחזר 5,797 ₪.", "error": None}
+    run = {"steps": [mix_step(years=18)], "answer": "המלצה: גמישה\nההחזר 6,129 ₪.", "error": None}
     assert scoring.score_run(Q1, run)["correct"] is True
 
 
@@ -50,12 +50,12 @@ def test_wrong_argument_years():
 
 
 def test_wrong_recommendation_is_made_up():
-    run = {"steps": [mix_step(years=18)], "answer": "המלצה: גמישה", "error": None}
+    run = {"steps": [mix_step(years=18)], "answer": "המלצה: שמרנית", "error": None}
     assert scoring.score_run(Q1, run)["failure"] == "made_up_answer"
 
 
 def test_invented_number_is_made_up():
-    run = {"steps": [mix_step(years=18)], "answer": "המלצה: שמרנית. ההחזר 4,321 ₪.", "error": None}
+    run = {"steps": [mix_step(years=18)], "answer": "המלצה: גמישה. ההחזר 4,321 ₪.", "error": None}
     assert scoring.score_run(Q1, run)["failure"] == "made_up_answer"
 
 

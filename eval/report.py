@@ -19,7 +19,7 @@ import scoring  # noqa: E402
 
 RESULTS_DIR = ROOT / "eval" / "results"
 N_DAY = 50          # OpenRouter free-model requests per day for this key
-TYPES = ("normal", "edge", "clarify")
+TYPES = ("normal", "plans", "edge", "clarify")
 FAILURES = ("no_tool_call", "wrong_tool", "wrong_argument", "made_up_answer", "api_error")
 
 
@@ -43,8 +43,8 @@ def main() -> None:
     lines = ["# Evaluation results", "",
              f"Evaluation set: R = {R} questions. Each run starts a new conversation. "
              "Interval: Wilson 95% (z = 1.96).", "",
-             "| Model | c/R (Wilson 95%) | normal | edge | clarify / no-answer | mean M | R·M vs N_day |",
-             "|---|---|---|---|---|---|---|"]
+             "| Model | c/R (Wilson 95%) | normal | plans_text analysis | edge | clarify / no-answer | mean M | R·M vs N_day |",
+             "|---|---|---|---|---|---|---|---|"]
     chart = []
     for model, rows in runs.items():
         k = sum(r["correct"] for r in rows)

@@ -12,12 +12,16 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 
 PTI_OK = 0.40
 PTI_MAX = 0.50
-LTV_MAX = 0.75
+LTV_LIMITS = {"sole": 0.75, "replacement": 0.70, "investment": 0.50}
 VARIABLE_MAX = 2 / 3
 MAX_YEARS = 30
 NOTE_MAX_LEN = 300
 PTI_CHART_YEARS = 10   # pti_by_year covers years 0..10 (or the term, if shorter)
 CPI_ASSUMPTION = 0.02  # stated assumption for total cost of CPI-linked tracks, not a forecast
+EARLY_REPAY_SHIFT_YEARS = 7
+
+OUTLOOK_GROWTH = {"down": -0.03, "stable": 0.0, "moderate_up": 0.04, "strong_up": 0.10}
+ORDER = ["conservative", "balanced", "flexible"]
 
 # Mix templates: share of the loan per track (SPEC.md section 4).
 TEMPLATES = {
@@ -25,12 +29,12 @@ TEMPLATES = {
     "balanced":     {"prime": 0.33, "fixed_unlinked": 0.34, "fixed_cpi_linked": 0.00, "variable_5y_linked": 0.33},
     "flexible":     {"prime": 0.66, "fixed_unlinked": 0.34, "fixed_cpi_linked": 0.00, "variable_5y_linked": 0.00},
 }
-
 ALT_LABELS_HE = {"conservative": "שמרנית", "balanced": "מאוזנת", "flexible": "גמישה"}
 
-INT_FIELDS = ("client_id", "age", "net_income", "equity", "property_price", "loan_amount",
-              "goal_years", "goal_max_payment", "goal_early_repay_year", "goal_low_cpi")
-GOAL_FIELDS = ("goal_max_payment", "goal_early_repay_year", "goal_low_cpi")
+INT_FIELDS = ("client_id", "age", "earners", "children", "seniority_years", "net_income",
+              "equity", "property_price", "loan_amount", "goal_years", "goal_max_payment",
+              "goal_early_repay_year", "goal_low_cpi")
+OPTIONAL_FIELDS = ("goal_max_payment", "goal_early_repay_year", "goal_low_cpi", "plans_text")
 
 
 # ---------- data access ----------
@@ -98,10 +102,39 @@ def pti_mark(pti: float) -> str:
     return "fail"
 
 
+def risk_profile(profile: dict, income_outlook: str, early_repay_year) -> dict:
+    """Risk-profile points per factor and the preferred alternative (SPEC.md section 4)."""
+    factors = [
+        ("employment", "סוג העסקה",
+         1 if profile.get("employment_type") == "salaried" else -1),
+        ("seniority", "ותק של 3 שנים ומעלה",
+         1 if (profile.get("seniority_years") or 0) >= 3 else 0),
+        ("earners", "שני מפרנסים",
+         1 if profile.get("earners") == 2 else 0),
+        ("children", "3 ילדים ומעלה",
+         -1 if (profile.get("children") or 0) >= 3 else 0),
+        ("income_outlook", "צפי ההכנסה",
+         {"down": -2, "stable": 0, "moderate_up": 1, "strong_up": 2}[income_outlook]),
+        ("volatility_tolerance", "סבילות לתנודות בהחזר",
+         {"low": -2, "medium": 0, "high": 2}.get(profile.get("volatility_tolerance"), 0)),
+    ]
+    score = sum(points for _key, _label, points in factors)
+    rank = 0 if score <= 0 else (1 if score <= 3 else 2)
+    shifted = bool(early_repay_year) and early_repay_year <= EARLY_REPAY_SHIFT_YEARS and rank < 2
+    if shifted:
+        rank += 1
+    return {
+        "score": score,
+        "factors": [{"factor": k, "label_he": label, "points": p} for k, label, p in factors],
+        "early_repay_shift": shifted,
+        "preferred": ORDER[rank],
+    }
+
+
 # ---------- tool 1 ----------
 
 def get_client_profile(client_id: int) -> dict:
-    """Return the client's form fields and goals."""
+    """Return the client's questionnaire answers."""
     if not _is_int(client_id) or client_id <= 0:
         return {"error": f"client_id must be a positive integer, got {client_id!r}"}
     try:
@@ -116,11 +149,11 @@ def get_client_profile(client_id: int) -> dict:
     for key, value in row.items():
         if key in INT_FIELDS:
             profile[key] = int(value) if value != "" else None
-            if value == "" and key not in GOAL_FIELDS:
-                missing.append(key)
         else:
             profile[key] = value
-    profile["goal_low_cpi"] = bool(profile["goal_low_cpi"])
+        if value == "" and key not in OPTIONAL_FIELDS:
+            missing.append(key)
+    profile["goal_low_cpi"] = bool(profile.get("goal_low_cpi"))
     growth = _growth()
     profile["occupation_known"] = profile["occupation"] in growth
     profile["occupation_he"] = growth.get(profile["occupation"], {}).get("label_he")
@@ -130,25 +163,34 @@ def get_client_profile(client_id: int) -> dict:
 
 # ---------- tool 2 ----------
 
-def project_income(client_id: int, years: int = 10) -> dict:
-    """Projected net monthly income for year 0..years, by occupation growth."""
+def project_income(client_id: int, years: int = 10, income_outlook: str | None = None) -> dict:
+    """Projected net monthly income for year 0..years.
+
+    Growth = average of the occupation's growth and the income-outlook growth.
+    """
     if not _is_int(years) or not 1 <= years <= MAX_YEARS:
         return {"error": f"years must be an integer between 1 and {MAX_YEARS}, got {years!r}"}
+    if income_outlook is not None and income_outlook not in OUTLOOK_GROWTH:
+        return {"error": f"income_outlook must be one of {list(OUTLOOK_GROWTH)}, got {income_outlook!r}"}
     profile = get_client_profile(client_id)
     if "error" in profile:
         return profile
     if profile["net_income"] is None:
-        return {"error": f"client {client_id} has no net_income in the form"}
+        return {"error": f"client {client_id} has no net_income in the questionnaire"}
     growth = _growth().get(profile["occupation"])
     if growth is None:
         return {"error": f"occupation '{profile['occupation']}' is not in the income growth table; "
                          "ask the advisor which field it belongs to",
                 "clarify": True}
-    g = growth["annual_growth"]
+    outlook = income_outlook or profile.get("income_outlook") or "stable"
+    if outlook not in OUTLOOK_GROWTH:
+        outlook = "stable"
+    g = (growth["annual_growth"] + OUTLOOK_GROWTH[outlook]) / 2
     incomes = [{"year": y, "net_income": round(profile["net_income"] * (1 + g) ** y)}
                for y in range(years + 1)]
     return {"client_id": client_id, "occupation": profile["occupation"],
-            "annual_growth": g, "incomes": incomes}
+            "occupation_growth": growth["annual_growth"], "income_outlook": outlook,
+            "annual_growth": round(g, 4), "incomes": incomes}
 
 
 # ---------- tool 3 ----------
@@ -223,15 +265,30 @@ def _build_alternative(name, shares, tracks, loan, years, incomes,
     }
 
 
+def _recommend(alternatives: list[dict], preferred: str) -> tuple[str | None, str | None]:
+    """Candidate closest to the preferred alternative; tie -> more conservative."""
+    base = [a for a in alternatives if a["valid"] and a["meets_max_payment"]]
+    if not base:
+        if not any(a["valid"] for a in alternatives):
+            return None, "no alternative passes PTI <= 50%"
+        return None, "no valid alternative meets the requested max monthly payment"
+    resilient = [a for a in base if a["criteria"]["rate_rise"] == "ok"]
+    candidates = resilient or base
+    target = ORDER.index(preferred)
+    best = min(candidates, key=lambda a: (abs(ORDER.index(a["name"]) - target), ORDER.index(a["name"])))
+    return best["name"], None
+
+
 def build_mix(client_id: int, loan_amount: int | None = None, years: int | None = None,
               max_payment: int | None = None, early_repay_year: int | None = None,
-              max_cpi_share: float | None = None, rate_shock: float = 0.02) -> dict:
-    """Build 3 mix alternatives, check the rules, mark the criteria and recommend one."""
+              max_cpi_share: float | None = None, income_outlook: str | None = None,
+              rate_shock: float = 0.02) -> dict:
+    """Build 3 mix alternatives, check the rules, compute the risk profile and recommend one."""
     profile = get_client_profile(client_id)
     if "error" in profile:
         return profile
     if profile["net_income"] is None:
-        return {"error": f"client {client_id} has no net_income in the form"}
+        return {"error": f"client {client_id} has no net_income in the questionnaire"}
 
     loan = profile["loan_amount"] if loan_amount is None else loan_amount
     years = profile["goal_years"] if years is None else years
@@ -239,6 +296,7 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
     early_repay_year = profile["goal_early_repay_year"] if early_repay_year is None else early_repay_year
     if max_cpi_share is None and profile["goal_low_cpi"]:
         max_cpi_share = 0.0
+    outlook = income_outlook or profile.get("income_outlook") or "stable"
 
     if not _is_int(loan) or loan <= 0:
         return {"error": f"loan_amount must be a positive integer, got {loan!r}"}
@@ -248,17 +306,22 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         return {"error": f"rate_shock must be between 0 and 0.10, got {rate_shock!r}"}
     if max_cpi_share is not None and not 0 <= max_cpi_share <= 1:
         return {"error": f"max_cpi_share must be between 0 and 1, got {max_cpi_share!r}"}
+    if outlook not in OUTLOOK_GROWTH:
+        return {"error": f"income_outlook must be one of {list(OUTLOOK_GROWTH)}, got {outlook!r}"}
+    if early_repay_year is not None and (not _is_int(early_repay_year) or early_repay_year < 1):
+        return {"error": f"early_repay_year must be a positive integer, got {early_repay_year!r}"}
+    dwelling = profile.get("dwelling_type") or "sole"
+    ltv_limit = LTV_LIMITS.get(dwelling, LTV_LIMITS["sole"])
     ltv = loan / profile["property_price"]
-    if ltv > LTV_MAX:
-        return {"error": f"LTV is {ltv:.0%}, above the 75% limit for a sole dwelling; "
+    if ltv > ltv_limit:
+        return {"error": f"LTV is {ltv:.0%}, above the {ltv_limit:.0%} limit for a {dwelling} dwelling; "
                          f"no mix is allowed for this loan amount",
-                "ltv": round(ltv, 4)}
+                "ltv": round(ltv, 4), "ltv_limit": ltv_limit}
 
-    income = project_income(client_id, PTI_CHART_YEARS)
+    income = project_income(client_id, PTI_CHART_YEARS, outlook)
     if "error" in income:
         return income
     incomes = [row["net_income"] for row in income["incomes"]]
-    income_now, income_5y = incomes[0], incomes[5]
 
     tracks = _tracks()
     alternatives = [
@@ -271,29 +334,24 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         a["criteria"]["total_cost"] = "ok" if a["name"] == cheapest else "fail"
         a["score"] = sum(v == "ok" for v in a["criteria"].values())
 
-    candidates = [a for a in alternatives if a["valid"] and a["meets_max_payment"]]
-    if candidates:
-        best = min(candidates, key=lambda a: (-a["score"],
-                                              a["prepay_fee_estimate"] if early_repay_year else 0,
-                                              a["total_interest"]))
-        recommended, reason = best["name"], None
-    else:
-        recommended = None
-        reason = ("no alternative passes PTI <= 50%" if not any(a["valid"] for a in alternatives)
-                  else "no valid alternative meets the requested max monthly payment")
+    profile_risk = risk_profile(profile, outlook, early_repay_year)
+    recommended, reason = _recommend(alternatives, profile_risk["preferred"])
 
     return {
         "client_id": client_id,
         "loan_amount": loan,
         "years": years,
         "ltv": round(ltv, 4),
-        "net_income_now": income_now,
-        "net_income_in_5_years": income_5y,
+        "dwelling_type": dwelling,
+        "net_income_now": incomes[0],
+        "net_income_in_5_years": incomes[5],
+        "income_outlook": outlook,
         "rate_shock": rate_shock,
         "cpi_assumption": CPI_ASSUMPTION,
         "max_payment": max_payment,
         "early_repay_year": early_repay_year,
         "max_cpi_share": max_cpi_share,
+        "risk_profile": profile_risk,
         "alternatives": alternatives,
         "recommended": recommended,
         "reason": reason,

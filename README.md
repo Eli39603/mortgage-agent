@@ -2,25 +2,27 @@
 
 [עברית](README.he.md)
 
-An AI agent that helps a **mortgage advisor** diagnose **one client** and compare
-**3 mortgage-mix alternatives** against the client's goal. The agent recommends and
-explains. **The advisor decides.**
+An AI agent that helps a **mortgage advisor** analyze a new client's **questionnaire**
+and compare **3 mortgage-mix alternatives**. The tools compute a risk profile and
+recommend; the agent explains. **The advisor decides.**
 
 > Academic simulation for the course *Language Models and Computerized Agents* (Ariel University).
 > Synthetic data and a simplified version of Bank of Israel Directive 329. **Not financial advice.**
 
 ## What it does
 
-The advisor asks in Hebrew, for example:
-*"Client 104 wants to finish the mortgage within 18 years. Which tracks fit?"*
-
-The agent:
-1. reads the client form (income, occupation, equity, goals),
-2. projects the client's income by occupation (a CS student's income grows, a literature student's stays flat),
-3. builds 3 alternatives — conservative, balanced, flexible — and checks the rules,
-4. shows a table (✔ / ⚠ / ✘ on 4 criteria) and a payment-to-income chart by year,
-5. writes one recommendation line and a short explanation,
-6. saves the advisor's choice only after the advisor clicks **"אשר"**.
+1. The advisor fills a **questionnaire** with the client in the app: family, occupation,
+   employment, income and its expected change, the deal, goals, how much payment changes
+   bother the client, and a free-text answer about plans for the next 5 years.
+2. The advisor asks, e.g. *"Analyze client 143 and recommend a mix"*.
+3. The agent reads the questionnaire and turns the free text into tool arguments
+   (e.g. "my parents will help us with 200K in 4 years" → early repayment in year 4).
+4. The tools project income (occupation + client outlook), build 3 alternatives
+   (conservative, balanced, flexible), check the rules, compute a **risk profile**
+   and recommend the alternative that fits it.
+5. The app shows a table (✔ / ⚠ / ✘ on 4 criteria), the risk-profile factors and a
+   payment-to-income chart by year; the agent writes the recommendation and a short explanation.
+6. The advisor's choice is saved only after clicking **"אשר"**.
 
 ## Architecture
 
@@ -35,13 +37,13 @@ advisor question ──► agent loop (agent.py, max 6 steps) ──► LLM (Ope
 
 | Tool | Purpose |
 |---|---|
-| `get_client_profile(client_id)` | client form fields and goals |
-| `project_income(client_id, years)` | projected net income per year by occupation growth |
-| `build_mix(client_id, ...)` | 3 alternatives, rule checks, 4 criteria, `recommended` |
+| `get_client_profile(client_id)` | questionnaire answers, including free-text plans |
+| `project_income(client_id, years, income_outlook)` | projected net income per year |
+| `build_mix(client_id, ...)` | 3 alternatives, rule checks, 4 criteria, risk profile, `recommended` |
 | `save_proposal(client_id, alternative, advisor_note)` | write action, runs only after UI confirmation |
 
 **Rules (simplified Directive 329):** payment-to-income ≤ 50% (warning above 40%),
-loan-to-value ≤ 75%, at least 1/3 fixed rate, term ≤ 30 years.
+loan-to-value ≤ 75% / 70% / 50% (sole / replacement / investment), at least 1/3 fixed rate, term ≤ 30 years.
 **Stated assumption:** CPI-linked tracks are indexed by 2%/year for total cost only.
 
 Full specification: [SPEC.md](SPEC.md).
@@ -71,14 +73,17 @@ python data/generate.py           # regenerate the synthetic data
 SPEC.md            specification (7 sections)
 CLAUDE.md          instructions for the AI coding assistant
 data/generate.py   synthetic data with a fixed seed and edge cases
-tools.py           the 4 tools
+tools.py           the 4 tools + risk profile
+intake.py          new-client questionnaire (validation, saving)
 agent.py           agent loop, system prompt, tool schemas
 app.py             Streamlit UI
-tests/             pytest: tools (5 categories) and the agent loop with a fake model
+tests/             pytest: tools, questionnaire, agent loop (fake model), scorer
+eval/              evaluation set, scorer, runner, report
 ```
 
 ## Status
 
-- [x] Spec, data, tools, agent loop, app
-- [ ] Evaluation set (≥ 30 questions, 2 models, Wilson 95%)
+- [x] Spec, data, tools, agent loop, app, questionnaire
+- [x] Evaluation set (40 questions) and code
+- [ ] Evaluation runs on 2 models (free tier: 50 requests/day)
 - [ ] Deployment and landing page

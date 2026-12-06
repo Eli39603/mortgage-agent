@@ -15,7 +15,7 @@ import tools
 
 LABELS = tools.ALT_LABELS_HE                      # name -> Hebrew label
 REC_LINE = re.compile(r"המלצה\s*[:：]?\s*\**\s*(שמרנית|מאוזנת|גמישה)")
-MIX_FIELDS = ("years", "max_payment", "early_repay_year", "max_cpi_share", "rate_shock")
+MIX_FIELDS = ("years", "max_payment", "early_repay_year", "max_cpi_share", "rate_shock", "income_outlook")
 
 
 def _called(run: dict) -> list[str]:
