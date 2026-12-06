@@ -42,9 +42,11 @@ st.set_page_config(page_title="יועץ תמהיל משכנתא", page_icon="�
 # navy text, green accent, amber call-to-action, large rounded cards.
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Hebrew:wght@400;500;700;800;900&display=swap');
 :root {--navy: #13294B; --green: #13A36B; --amber: #F5B800; --muted: #5B6B7C; --line: #E3EAE6;}
-html, body, .stApp, .stMarkdown, button, input, textarea, select, label {font-family: 'Heebo', sans-serif !important;}
+html, body, .stApp, .stApp p, .stApp div, .stApp li, .stApp label, .stApp button, .stApp input, .stApp textarea,
+.stApp h1, .stApp h2, .stApp h3, .stApp span:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded)
+{font-family: 'Noto Sans Hebrew', 'Segoe UI', Arial, sans-serif !important;}
 .stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stPopoverBody"] {direction: rtl; text-align: right;}
 [data-testid="stTable"], [data-testid="stDataFrame"], [data-testid="stVegaLiteChart"], pre, code {direction: ltr;}
 .stApp {background: radial-gradient(1200px 500px at 50% -120px, #E7F6EE 0%, #F8FBF9 55%, #FFFFFF 100%);}
