@@ -1,0 +1,246 @@
+"""Unit tests for tools.py. Expected values come from SPEC.md, not from the code.
+
+Categories per tool (lesson 8): normal, boundary, empty/missing, invalid, business rule.
+Anchor clients (data/generate.py): 104, 117, 120 (unknown occupation),
+121 (missing income), 122 (LTV > 75%), 123 (unaffordable).
+"""
+
+import csv
+
+import pytest
+
+import tools
+
+ALT_NAMES = {"conservative", "balanced", "flexible"}
+
+
+# ---------- helpers (oracle values from known formulas) ----------
+
+def test_monthly_payment_known_value():
+    # Standard annuity table: 100,000 at 6% for 30 years -> 599.55 per month.
+    assert tools.monthly_payment(100_000, 0.06, 30) == pytest.approx(599.55, abs=0.01)
+
+
+def test_monthly_payment_zero_rate_boundary():
+    assert tools.monthly_payment(120_000, 0.0, 10) == pytest.approx(1000.0)
+
+
+def test_remaining_balance_boundaries():
+    assert tools.remaining_balance(100_000, 0.05, 20, 0) == pytest.approx(100_000)
+    assert tools.remaining_balance(100_000, 0.05, 20, 20) == pytest.approx(0, abs=0.01)
+
+
+@pytest.mark.parametrize("pti, mark", [
+    (0.30, "ok"), (0.40, "ok"), (0.4001, "warn"), (0.50, "warn"), (0.5001, "fail"),
+])
+def test_pti_mark_thresholds_inclusive(pti, mark):
+    assert tools.pti_mark(pti) == mark
+
+
+# ---------- get_client_profile ----------
+
+def test_profile_normal():
+    p = tools.get_client_profile(104)
+    assert p["client_id"] == 104
+    assert p["occupation"] == "cs_student"
+    assert p["net_income"] == 14000
+    assert p["goal_years"] == 18
+
+
+def test_profile_business_rule_loan_is_price_minus_equity():
+    p = tools.get_client_profile(104)
+    assert p["loan_amount"] == p["property_price"] - p["equity"] == 850_000
+
+
+def test_profile_missing_income_is_reported():
+    p = tools.get_client_profile(121)
+    assert p["net_income"] is None
+    assert "net_income" in p["missing_fields"]
+
+
+def test_profile_unknown_occupation_flagged():
+    p = tools.get_client_profile(120)
+    assert p["occupation_known"] is False
+
+
+@pytest.mark.parametrize("bad", [999, 0, -1, "abc", None, 104.5])
+def test_profile_invalid_or_unknown_id(bad):
+    assert "error" in tools.get_client_profile(bad)
+
+
+# ---------- project_income ----------
+
+def test_income_normal_cs_student_growth():
+    r = tools.project_income(104, 10)
+    incomes = {row["year"]: row["net_income"] for row in r["incomes"]}
+    assert incomes[0] == 14000
+    assert incomes[5] == 24673          # 14000 * 1.12^5
+    assert len(r["incomes"]) == 11      # years 0..10
+
+
+@pytest.mark.parametrize("years", [1, 30])
+def test_income_years_boundary_ok(years):
+    assert len(tools.project_income(104, years)["incomes"]) == years + 1
+
+
+@pytest.mark.parametrize("years", [0, 31, -5, "ten"])
+def test_income_years_invalid(years):
+    assert "error" in tools.project_income(104, years)
+
+
+def test_income_missing_income_error():
+    assert "error" in tools.project_income(121)
+
+
+def test_income_unknown_occupation_asks_to_clarify():
+    r = tools.project_income(120)
+    assert "error" in r
+    assert r.get("clarify") is True
+
+
+def test_income_business_rule_flat_for_zero_growth():
+    with open(tools.DATA_DIR / "clients.csv", encoding="utf-8") as f:
+        pensioner = next(row for row in csv.DictReader(f) if row["occupation"] == "pensioner")
+    r = tools.project_income(int(pensioner["client_id"]), 5)
+    assert {row["net_income"] for row in r["incomes"]} == {int(pensioner["net_income"])}
+
+
+# ---------- build_mix ----------
+
+def test_mix_normal_three_alternatives():
+    r = tools.build_mix(104)
+    assert {a["name"] for a in r["alternatives"]} == ALT_NAMES
+    assert r["loan_amount"] == 850_000 and r["years"] == 18
+
+
+def test_mix_amounts_sum_to_loan_and_shares_to_one():
+    for a in tools.build_mix(104)["alternatives"]:
+        assert sum(t["amount"] for t in a["tracks"]) == 850_000
+        assert sum(t["share"] for t in a["tracks"]) == pytest.approx(1.0)
+
+
+def test_mix_business_rule_variable_share_at_most_two_thirds():
+    for a in tools.build_mix(104)["alternatives"]:
+        assert a["variable_share"] <= 0.6667
+
+
+def test_mix_valid_alternatives_respect_pti_cap():
+    for a in tools.build_mix(117)["alternatives"]:
+        if a["valid"]:
+            assert a["pti_now"] <= 0.50
+
+
+def test_mix_ltv_above_75_is_error():
+    assert "error" in tools.build_mix(122)
+
+
+@pytest.mark.parametrize("years", [0, 31])
+def test_mix_term_out_of_range_is_error(years):
+    assert "error" in tools.build_mix(104, years=years)
+
+
+def test_mix_term_boundary_30_ok():
+    assert "error" not in tools.build_mix(104, years=30)
+
+
+def test_mix_missing_income_and_unknown_occupation_are_errors():
+    assert "error" in tools.build_mix(121)
+    assert "error" in tools.build_mix(120)
+
+
+def test_mix_unaffordable_has_no_recommendation():
+    r = tools.build_mix(123)
+    assert all(not a["valid"] for a in r["alternatives"])
+    assert r["recommended"] is None
+    assert r["reason"]
+
+
+def test_mix_zero_cpi_cap_removes_linked_tracks():
+    for a in tools.build_mix(104, max_cpi_share=0.0)["alternatives"]:
+        assert a["cpi_share"] == pytest.approx(0.0)
+        assert sum(t["amount"] for t in a["tracks"]) == 850_000
+
+
+def test_mix_low_cpi_goal_is_default_cap():
+    # Client 117 has goal_low_cpi = 1 -> cap 0.0 by default (SPEC section 4).
+    for a in tools.build_mix(117)["alternatives"]:
+        assert a["cpi_share"] == pytest.approx(0.0)
+
+
+def test_mix_zero_rate_shock_keeps_payment():
+    for a in tools.build_mix(104, rate_shock=0.0)["alternatives"]:
+        assert a["payment_after_shock"] == a["payment_now"]
+
+
+def test_mix_rate_shock_raises_payment_of_variable_mix():
+    flexible = next(a for a in tools.build_mix(104)["alternatives"] if a["name"] == "flexible")
+    assert flexible["payment_after_shock"] > flexible["payment_now"]
+
+
+def test_mix_exactly_one_cheapest_marked_ok():
+    alts = tools.build_mix(104)["alternatives"]
+    cheapest = min(alts, key=lambda a: a["total_interest"])
+    assert cheapest["criteria"]["total_cost"] == "ok"
+    assert sum(a["criteria"]["total_cost"] == "ok" for a in alts) == 1
+
+
+def test_mix_max_payment_goal_filters_recommendation():
+    r = tools.build_mix(104, max_payment=1000)   # impossible cap
+    assert all(not a["meets_max_payment"] for a in r["alternatives"])
+    assert r["recommended"] is None
+
+
+def test_mix_recommendation_is_best_candidate():
+    r = tools.build_mix(104)
+    cands = [a for a in r["alternatives"] if a["valid"] and a["meets_max_payment"]]
+    best_score = max(a["score"] for a in cands)
+    rec = next(a for a in cands if a["name"] == r["recommended"])
+    assert rec["score"] == best_score
+
+
+def test_mix_no_prepay_fee_without_early_repay_goal():
+    for a in tools.build_mix(117)["alternatives"]:   # 117 has no early-repay goal
+        assert a["prepay_fee_estimate"] == 0
+
+
+def test_mix_prime_only_has_no_prepay_fee():
+    # prime has prepay_fee 0 -> flexible (66% prime) pays less fee than conservative (20% prime).
+    alts = {a["name"]: a for a in tools.build_mix(104, early_repay_year=5)["alternatives"]}
+    assert alts["flexible"]["prepay_fee_estimate"] < alts["conservative"]["prepay_fee_estimate"]
+
+
+# ---------- save_proposal ----------
+
+@pytest.fixture
+def tmp_data(tmp_path, monkeypatch):
+    for name in ("clients.csv", "tracks.csv", "income_growth.csv"):
+        (tmp_path / name).write_bytes((tools.DATA_DIR / name).read_bytes())
+    (tmp_path / "proposals.csv").write_text(
+        "client_id,alternative,advisor_note,recommended,saved_at\n", encoding="utf-8")
+    monkeypatch.setattr(tools, "DATA_DIR", tmp_path)
+    return tmp_path
+
+
+def test_save_normal_writes_one_row(tmp_data):
+    r = tools.save_proposal(104, "balanced", "מעדיף יציבות")
+    assert r["saved"] is True
+    with open(tmp_data / "proposals.csv", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 1
+    assert rows[0]["alternative"] == "balanced"
+    assert rows[0]["advisor_note"] == "מעדיף יציבות"
+
+
+def test_save_empty_note_allowed(tmp_data):
+    assert tools.save_proposal(104, "flexible", "")["saved"] is True
+
+
+def test_save_note_too_long_is_error(tmp_data):
+    assert "error" in tools.save_proposal(104, "flexible", "x" * 301)
+
+
+@pytest.mark.parametrize("client_id, alt", [(999, "balanced"), (104, "aggressive"), ("abc", "balanced")])
+def test_save_invalid_input_writes_nothing(tmp_data, client_id, alt):
+    assert "error" in tools.save_proposal(client_id, alt, "note")
+    with open(tmp_data / "proposals.csv", encoding="utf-8") as f:
+        assert len(list(csv.DictReader(f))) == 0

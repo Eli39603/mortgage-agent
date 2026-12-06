@@ -1,0 +1,305 @@
+"""The 4 agent tools (SPEC.md sections 2 and 4).
+
+Every tool is deterministic, returns a JSON-serializable dict, and returns
+{"error": "..."} instead of raising. All calculations live here, not in the model.
+"""
+
+import csv
+from datetime import datetime
+from pathlib import Path
+
+DATA_DIR = Path(__file__).resolve().parent / "data"
+
+PTI_OK = 0.40
+PTI_MAX = 0.50
+LTV_MAX = 0.75
+VARIABLE_MAX = 2 / 3
+MAX_YEARS = 30
+NOTE_MAX_LEN = 300
+
+# Mix templates: share of the loan per track (SPEC.md section 4).
+TEMPLATES = {
+    "conservative": {"prime": 0.20, "fixed_unlinked": 0.50, "fixed_cpi_linked": 0.30, "variable_5y_linked": 0.00},
+    "balanced":     {"prime": 0.33, "fixed_unlinked": 0.34, "fixed_cpi_linked": 0.00, "variable_5y_linked": 0.33},
+    "flexible":     {"prime": 0.66, "fixed_unlinked": 0.34, "fixed_cpi_linked": 0.00, "variable_5y_linked": 0.00},
+}
+
+INT_FIELDS = ("client_id", "age", "net_income", "equity", "property_price", "loan_amount",
+              "goal_years", "goal_max_payment", "goal_early_repay_year", "goal_low_cpi")
+GOAL_FIELDS = ("goal_max_payment", "goal_early_repay_year", "goal_low_cpi")
+
+
+# ---------- data access ----------
+
+def _read_csv(name: str) -> list[dict]:
+    with open(DATA_DIR / name, encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def _tracks() -> dict[str, dict]:
+    return {
+        row["track"]: {
+            "annual_rate": float(row["annual_rate"]),
+            "is_variable": row["is_variable"] == "1",
+            "is_cpi_linked": row["is_cpi_linked"] == "1",
+            "prepay_fee": float(row["prepay_fee"]),
+            "label_he": row["label_he"],
+        }
+        for row in _read_csv("tracks.csv")
+    }
+
+
+def _growth() -> dict[str, dict]:
+    return {row["occupation"]: {"annual_growth": float(row["annual_growth"]), "label_he": row["label_he"]}
+            for row in _read_csv("income_growth.csv")}
+
+
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+# ---------- math helpers ----------
+
+def monthly_payment(principal: float, annual_rate: float, years: int) -> float:
+    """Spitzer (annuity) monthly payment."""
+    n = years * 12
+    if annual_rate == 0:
+        return principal / n
+    r = annual_rate / 12
+    return principal * r / (1 - (1 + r) ** -n)
+
+
+def remaining_balance(principal: float, annual_rate: float, years: int, after_years: int) -> float:
+    """Balance left after `after_years` years of Spitzer payments."""
+    n, k = years * 12, min(after_years, years) * 12
+    if annual_rate == 0:
+        return principal * (n - k) / n
+    r = annual_rate / 12
+    return principal * ((1 + r) ** n - (1 + r) ** k) / ((1 + r) ** n - 1)
+
+
+def pti_mark(pti: float) -> str:
+    if pti <= PTI_OK:
+        return "ok"
+    if pti <= PTI_MAX:
+        return "warn"
+    return "fail"
+
+
+# ---------- tool 1 ----------
+
+def get_client_profile(client_id: int) -> dict:
+    """Return the client's form fields and goals."""
+    if not _is_int(client_id) or client_id <= 0:
+        return {"error": f"client_id must be a positive integer, got {client_id!r}"}
+    try:
+        row = next((r for r in _read_csv("clients.csv") if r["client_id"] == str(client_id)), None)
+    except OSError as e:
+        return {"error": f"cannot read client data: {e}"}
+    if row is None:
+        return {"error": f"client {client_id} not found"}
+
+    profile = {}
+    missing = []
+    for key, value in row.items():
+        if key in INT_FIELDS:
+            profile[key] = int(value) if value != "" else None
+            if value == "" and key not in GOAL_FIELDS:
+                missing.append(key)
+        else:
+            profile[key] = value
+    profile["goal_low_cpi"] = bool(profile["goal_low_cpi"])
+    growth = _growth()
+    profile["occupation_known"] = profile["occupation"] in growth
+    profile["occupation_he"] = growth.get(profile["occupation"], {}).get("label_he")
+    profile["missing_fields"] = missing
+    return profile
+
+
+# ---------- tool 2 ----------
+
+def project_income(client_id: int, years: int = 10) -> dict:
+    """Projected net monthly income for year 0..years, by occupation growth."""
+    if not _is_int(years) or not 1 <= years <= MAX_YEARS:
+        return {"error": f"years must be an integer between 1 and {MAX_YEARS}, got {years!r}"}
+    profile = get_client_profile(client_id)
+    if "error" in profile:
+        return profile
+    if profile["net_income"] is None:
+        return {"error": f"client {client_id} has no net_income in the form"}
+    growth = _growth().get(profile["occupation"])
+    if growth is None:
+        return {"error": f"occupation '{profile['occupation']}' is not in the income growth table; "
+                         "ask the advisor which field it belongs to",
+                "clarify": True}
+    g = growth["annual_growth"]
+    incomes = [{"year": y, "net_income": round(profile["net_income"] * (1 + g) ** y)}
+               for y in range(years + 1)]
+    return {"client_id": client_id, "occupation": profile["occupation"],
+            "annual_growth": g, "incomes": incomes}
+
+
+# ---------- tool 3 ----------
+
+def _apply_cpi_cap(shares: dict, tracks: dict, cap) -> dict:
+    """Move CPI-linked share above `cap` to fixed_unlinked (SPEC.md section 4)."""
+    shares = dict(shares)
+    linked = [t for t in shares if tracks[t]["is_cpi_linked"]]
+    linked_total = sum(shares[t] for t in linked)
+    if cap is None or linked_total <= cap:
+        return shares
+    factor = cap / linked_total
+    for t in linked:
+        moved = shares[t] * (1 - factor)
+        shares[t] -= moved
+        shares["fixed_unlinked"] += moved
+    return shares
+
+
+def _build_alternative(name, shares, tracks, loan, years, income_now, income_5y,
+                       rate_shock, early_repay_year, max_payment) -> dict:
+    amounts = {t: round(loan * s) for t, s in shares.items()}
+    amounts["fixed_unlinked"] += loan - sum(amounts.values())  # rounding remainder
+
+    track_rows, pay_now, pay_shock, interest, fee = [], 0.0, 0.0, 0.0, 0.0
+    for t, amount in amounts.items():
+        if amount == 0:
+            continue
+        info = tracks[t]
+        rate = info["annual_rate"]
+        p = monthly_payment(amount, rate, years)
+        ps = monthly_payment(amount, rate + rate_shock, years) if info["is_variable"] else p
+        pay_now += p
+        pay_shock += ps
+        interest += p * years * 12 - amount
+        if early_repay_year:
+            fee += remaining_balance(amount, rate, years, early_repay_year) * info["prepay_fee"]
+        track_rows.append({"track": t, "label_he": info["label_he"], "share": round(amount / loan, 4),
+                           "amount": amount, "annual_rate": rate, "monthly_payment": round(p)})
+
+    variable_share = sum(a for t, a in amounts.items() if tracks[t]["is_variable"]) / loan
+    cpi_share = sum(a for t, a in amounts.items() if tracks[t]["is_cpi_linked"]) / loan
+    payment_now = round(pay_now)
+    pti_now = pay_now / income_now
+    pti_5y = pay_now / income_5y
+    pti_shock = pay_shock / income_now
+    return {
+        "name": name,
+        "tracks": track_rows,
+        "payment_now": payment_now,
+        "payment_after_shock": round(pay_shock),
+        "pti_now": round(pti_now, 4),
+        "pti_in_5_years": round(pti_5y, 4),
+        "pti_after_shock": round(pti_shock, 4),
+        "total_interest": round(interest),
+        "variable_share": round(variable_share, 4),
+        "cpi_share": round(cpi_share, 4),
+        "prepay_fee_estimate": round(fee),
+        "meets_max_payment": max_payment is None or payment_now <= max_payment,
+        "valid": pti_now <= PTI_MAX and variable_share <= VARIABLE_MAX + 1e-9,
+        "criteria": {
+            "payment_now": pti_mark(pti_now),
+            "payment_in_5_years": pti_mark(pti_5y),
+            "rate_rise": "ok" if pti_shock <= PTI_MAX else "fail",
+            "total_cost": None,  # set after all alternatives are built
+        },
+    }
+
+
+def build_mix(client_id: int, loan_amount: int | None = None, years: int | None = None,
+              max_payment: int | None = None, early_repay_year: int | None = None,
+              max_cpi_share: float | None = None, rate_shock: float = 0.02) -> dict:
+    """Build 3 mix alternatives, check the rules, mark the criteria and recommend one."""
+    profile = get_client_profile(client_id)
+    if "error" in profile:
+        return profile
+    if profile["net_income"] is None:
+        return {"error": f"client {client_id} has no net_income in the form"}
+
+    loan = profile["loan_amount"] if loan_amount is None else loan_amount
+    years = profile["goal_years"] if years is None else years
+    max_payment = profile["goal_max_payment"] if max_payment is None else max_payment
+    early_repay_year = profile["goal_early_repay_year"] if early_repay_year is None else early_repay_year
+    if max_cpi_share is None and profile["goal_low_cpi"]:
+        max_cpi_share = 0.0
+
+    if not _is_int(loan) or loan <= 0:
+        return {"error": f"loan_amount must be a positive integer, got {loan!r}"}
+    if not _is_int(years) or not 1 <= years <= MAX_YEARS:
+        return {"error": f"years must be between 1 and {MAX_YEARS} (Directive 329), got {years!r}"}
+    if not isinstance(rate_shock, (int, float)) or not 0 <= rate_shock <= 0.10:
+        return {"error": f"rate_shock must be between 0 and 0.10, got {rate_shock!r}"}
+    if max_cpi_share is not None and not 0 <= max_cpi_share <= 1:
+        return {"error": f"max_cpi_share must be between 0 and 1, got {max_cpi_share!r}"}
+    ltv = loan / profile["property_price"]
+    if ltv > LTV_MAX:
+        return {"error": f"LTV is {ltv:.0%}, above the 75% limit for a sole dwelling; "
+                         f"no mix is allowed for this loan amount",
+                "ltv": round(ltv, 4)}
+
+    income = project_income(client_id, 5)
+    if "error" in income:
+        return income
+    income_now = income["incomes"][0]["net_income"]
+    income_5y = income["incomes"][5]["net_income"]
+
+    tracks = _tracks()
+    alternatives = [
+        _build_alternative(name, _apply_cpi_cap(shares, tracks, max_cpi_share), tracks, loan, years,
+                           income_now, income_5y, rate_shock, early_repay_year, max_payment)
+        for name, shares in TEMPLATES.items()
+    ]
+    cheapest = min(alternatives, key=lambda a: a["total_interest"])["name"]
+    for a in alternatives:
+        a["criteria"]["total_cost"] = "ok" if a["name"] == cheapest else "fail"
+        a["score"] = sum(v == "ok" for v in a["criteria"].values())
+
+    candidates = [a for a in alternatives if a["valid"] and a["meets_max_payment"]]
+    if candidates:
+        best = min(candidates, key=lambda a: (-a["score"],
+                                              a["prepay_fee_estimate"] if early_repay_year else 0,
+                                              a["total_interest"]))
+        recommended, reason = best["name"], None
+    else:
+        recommended = None
+        reason = ("no alternative passes PTI <= 50%" if not any(a["valid"] for a in alternatives)
+                  else "no valid alternative meets the requested max monthly payment")
+
+    return {
+        "client_id": client_id,
+        "loan_amount": loan,
+        "years": years,
+        "ltv": round(ltv, 4),
+        "net_income_now": income_now,
+        "net_income_in_5_years": income_5y,
+        "rate_shock": rate_shock,
+        "max_payment": max_payment,
+        "early_repay_year": early_repay_year,
+        "max_cpi_share": max_cpi_share,
+        "alternatives": alternatives,
+        "recommended": recommended,
+        "reason": reason,
+    }
+
+
+# ---------- tool 4 (write action: call only after the advisor confirms) ----------
+
+def save_proposal(client_id: int, alternative: str, advisor_note: str) -> dict:
+    """Append the advisor's decision to data/proposals.csv."""
+    if alternative not in TEMPLATES:
+        return {"error": f"alternative must be one of {sorted(TEMPLATES)}, got {alternative!r}"}
+    if not isinstance(advisor_note, str) or len(advisor_note) > NOTE_MAX_LEN:
+        return {"error": f"advisor_note must be text of up to {NOTE_MAX_LEN} characters"}
+    profile = get_client_profile(client_id)
+    if "error" in profile:
+        return profile
+    mix = build_mix(client_id)
+    recommended = mix.get("recommended") or ""
+    row = {"client_id": client_id, "alternative": alternative, "advisor_note": advisor_note,
+           "recommended": recommended, "saved_at": datetime.now().isoformat(timespec="seconds")}
+    try:
+        with open(DATA_DIR / "proposals.csv", "a", newline="", encoding="utf-8") as f:
+            csv.DictWriter(f, fieldnames=list(row)).writerow(row)
+    except OSError as e:
+        return {"error": f"cannot save proposal: {e}"}
+    return {"saved": True, **row}
