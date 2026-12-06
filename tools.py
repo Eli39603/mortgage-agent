@@ -16,6 +16,7 @@ LTV_MAX = 0.75
 VARIABLE_MAX = 2 / 3
 MAX_YEARS = 30
 NOTE_MAX_LEN = 300
+PTI_CHART_YEARS = 10   # pti_by_year covers years 0..10 (or the term, if shorter)
 CPI_ASSUMPTION = 0.02  # stated assumption for total cost of CPI-linked tracks, not a forecast
 
 # Mix templates: share of the loan per track (SPEC.md section 4).
@@ -167,8 +168,9 @@ def _apply_cpi_cap(shares: dict, tracks: dict, cap) -> dict:
     return shares
 
 
-def _build_alternative(name, shares, tracks, loan, years, income_now, income_5y,
+def _build_alternative(name, shares, tracks, loan, years, incomes,
                        rate_shock, early_repay_year, max_payment) -> dict:
+    income_now, income_5y = incomes[0], incomes[5]
     amounts = {t: round(loan * s) for t, s in shares.items()}
     amounts["fixed_unlinked"] += loan - sum(amounts.values())  # rounding remainder
 
@@ -204,6 +206,8 @@ def _build_alternative(name, shares, tracks, loan, years, income_now, income_5y,
         "pti_now": round(pti_now, 4),
         "pti_in_5_years": round(pti_5y, 4),
         "pti_after_shock": round(pti_shock, 4),
+        "pti_by_year": [{"year": y, "pti": round(pay_now / incomes[y], 4)}
+                        for y in range(min(PTI_CHART_YEARS, years) + 1)],
         "total_interest": round(interest),
         "variable_share": round(variable_share, 4),
         "cpi_share": round(cpi_share, 4),
@@ -250,16 +254,16 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
                          f"no mix is allowed for this loan amount",
                 "ltv": round(ltv, 4)}
 
-    income = project_income(client_id, 5)
+    income = project_income(client_id, PTI_CHART_YEARS)
     if "error" in income:
         return income
-    income_now = income["incomes"][0]["net_income"]
-    income_5y = income["incomes"][5]["net_income"]
+    incomes = [row["net_income"] for row in income["incomes"]]
+    income_now, income_5y = incomes[0], incomes[5]
 
     tracks = _tracks()
     alternatives = [
         _build_alternative(name, _apply_cpi_cap(shares, tracks, max_cpi_share), tracks, loan, years,
-                           income_now, income_5y, rate_shock, early_repay_year, max_payment)
+                           incomes, rate_shock, early_repay_year, max_payment)
         for name, shares in TEMPLATES.items()
     ]
     cheapest = min(alternatives, key=lambda a: a["total_interest"])["name"]

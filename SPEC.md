@@ -19,9 +19,11 @@ multiplier for the advisor's diagnosis, not a replacement.
 **Agent input:** a free-text question in Hebrew about one client (by client id).
 
 **Agent output:**
-1. A table: 3 alternatives × 4 criteria, each cell ✔ / ⚠ / ✘.
-2. One recommendation line (the alternative the tool marked as recommended).
-3. A short explanation (2-3 sentences) of the trade-offs.
+1. A table: 3 alternatives × 4 criteria, each cell ✔ / ⚠ / ✘, and a chart of
+   payment-to-income by year (`pti_by_year`). Both are rendered by the UI directly from
+   the `build_mix` result, so the numbers cannot be altered by the model.
+2. One recommendation line written by the model (the alternative the tool marked as recommended).
+3. A short explanation (2-3 sentences) of the trade-offs, quoting tool numbers.
 
 **Tools** (deterministic Python functions, return JSON, on failure `{"error": "..."}`):
 

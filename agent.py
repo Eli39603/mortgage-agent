@@ -47,11 +47,11 @@ client's goal, and explain the trade-offs. The advisor decides, not you.
   Do not describe a property of an alternative that the tool result does not show.
 
 ## Format
-Answer in Hebrew only, including table headers. Use the alternatives' `label_he`.
-Start with one line: "המלצה: <label_he>". Then a markdown table with the headers:
-חלופה | החזר חודשי (₪) | עומס החזר היום | בעוד 5 שנים | עמידות לעליית ריבית | עלות כוללת
-Marks: ✔ = ok, ⚠ = warn, ✘ = fail. End with 2-3 short sentences on the trade-offs,
-quoting the numbers they rely on.
+Answer in plain Hebrew. Use the alternatives' `label_he`, never English field names.
+The app already shows the comparison table and chart from the tool result,
+so do NOT write a table. Write:
+1. One line: "המלצה: <label_he>".
+2. 2-3 short sentences on the trade-offs, quoting the numbers (₪, %) they rely on.
 """
 
 TOOL_SCHEMAS = [
