@@ -1,0 +1,13 @@
+occupation,annual_growth,label_he
+cs_student,0.12,סטודנט/ית למדעי המחשב
+software_engineer,0.05,מהנדס/ת תוכנה
+industrial_engineer,0.045,מהנדס/ת תעשייה וניהול
+nursing_student,0.08,סטודנט/ית לסיעוד
+nurse,0.025,אח/ות
+teacher,0.02,מורה
+literature_student,0.02,סטודנט/ית לספרות
+lawyer,0.04,עורך/ת דין
+accountant,0.035,רואה/ת חשבון
+self_employed_retail,0.015,עצמאי/ת בתחום הקמעונאות
+public_sector_clerk,0.015,פקיד/ה בשירות הציבורי
+pensioner,0.0,פנסיונר/ית

@@ -1,0 +1,5 @@
+track,annual_rate,is_variable,is_cpi_linked,prepay_fee,label_he
+prime,0.055,1,0,0.0,פריים
+fixed_unlinked,0.05,0,0,0.03,קבועה לא צמודה
+fixed_cpi_linked,0.033,0,1,0.03,קבועה צמודה
+variable_5y_linked,0.035,1,1,0.01,משתנה כל 5 שנים צמודה
