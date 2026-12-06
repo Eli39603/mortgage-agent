@@ -134,8 +134,9 @@ def _call_tool(name: str, raw_args: str) -> tuple[dict, dict]:
         return args, {"error": f"{name} failed: {e}"}
 
 
-def _result(answer, steps, error=None, pending=None) -> dict:
-    return {"answer": answer, "steps": steps, "error": error, "pending_action": pending}
+def _result(answer, steps, error=None, pending=None, model_calls=0) -> dict:
+    return {"answer": answer, "steps": steps, "error": error, "pending_action": pending,
+            "model_calls": model_calls}
 
 
 def run_agent(history: list[dict], client=None, model: str | None = None,
@@ -151,21 +152,21 @@ def run_agent(history: list[dict], client=None, model: str | None = None,
 
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, *history]
     steps = []
-    for _ in range(max_steps):
+    for calls_made in range(1, max_steps + 1):
         try:
             response = client.chat.completions.create(
                 model=model, messages=messages, tools=TOOL_SCHEMAS, temperature=0)
         except openai.RateLimitError:
-            return _result(FRIENDLY["rate_limit"], steps, "rate_limit")
+            return _result(FRIENDLY["rate_limit"], steps, "rate_limit", None, calls_made)
         except openai.AuthenticationError:
-            return _result(FRIENDLY["auth"], steps, "auth")
+            return _result(FRIENDLY["auth"], steps, "auth", None, calls_made)
         except (openai.APIConnectionError, openai.APIStatusError):
-            return _result(FRIENDLY["provider"], steps, "provider")
+            return _result(FRIENDLY["provider"], steps, "provider", None, calls_made)
 
         msg = response.choices[0].message
         calls = msg.tool_calls or []
         if not calls:
-            return _result(msg.content or FRIENDLY["empty"], steps)
+            return _result(msg.content or FRIENDLY["empty"], steps, None, None, calls_made)
 
         messages.append({"role": "assistant", "content": msg.content or "", "tool_calls": [
             {"id": c.id, "type": "function",
@@ -179,13 +180,13 @@ def run_agent(history: list[dict], client=None, model: str | None = None,
                     args = {}
                 pending = {"tool": c.function.name, "args": args}
                 text = msg.content or "ההצעה מוכנה לשמירה. יש ללחוץ \"אשר\" כדי לשמור."
-                return _result(text, steps, None, pending)
+                return _result(text, steps, None, pending, calls_made)
             args, result = _call_tool(c.function.name, c.function.arguments)
             steps.append({"tool": c.function.name, "args": args, "result": result})
             messages.append({"role": "tool", "tool_call_id": c.id,
                              "content": json.dumps(result, ensure_ascii=False)})
 
-    return _result(FRIENDLY["max_steps"], steps, "max_steps")
+    return _result(FRIENDLY["max_steps"], steps, "max_steps", None, max_steps)
 
 
 def execute_pending(action: dict) -> dict:
