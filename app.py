@@ -45,7 +45,7 @@ html, body, .stApp, .stMarkdown, button, input, textarea, select, label {font-fa
 .stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stSidebar"] {direction: rtl; text-align: right;}
 [data-testid="stTable"], [data-testid="stDataFrame"], [data-testid="stVegaLiteChart"], pre, code {direction: ltr;}
 #MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display: none !important;}
-.block-container {padding-top: 1.5rem; max-width: 1150px;}
+.block-container {padding-top: 3.5rem; max-width: 1150px;}
 
 .hero {background: linear-gradient(135deg, #12304F 0%, #1F4E79 60%, #2E6DA4 100%); color: #fff;
        border-radius: 18px; padding: 28px 34px; margin-bottom: 22px; box-shadow: 0 8px 24px rgba(18,48,79,.18);}
