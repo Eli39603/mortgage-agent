@@ -67,6 +67,7 @@ def test_tool_call_then_answer_records_step():
                        reply("הלקוח נמצא")])
     r = agent.run_agent(history(), client=fake, model="m")
     assert r["answer"] == "הלקוח נמצא"
+    assert r["model_calls"] == 2
     assert r["steps"][0]["tool"] == "get_client_profile"
     assert r["steps"][0]["args"] == {"client_id": 104}
     assert r["steps"][0]["result"]["net_income"] == 14000
