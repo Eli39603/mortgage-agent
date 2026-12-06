@@ -1,0 +1,199 @@
+"""Agent loop: the model asks, the code runs the tools (lessons 5 and 7).
+
+- OpenAI-compatible client (OpenRouter by default); key from .env, never in code.
+- At most MAX_STEPS model calls per question.
+- Tool errors are returned to the model as observations, never raised.
+- The write tool (save_proposal) is NOT executed by the loop: it is returned as
+  `pending_action`, and the UI runs `execute_pending` only after the advisor confirms.
+"""
+
+import json
+import os
+from pathlib import Path
+
+import openai
+from dotenv import load_dotenv
+
+import tools
+
+load_dotenv(Path(__file__).resolve().parent / ".env")
+
+BASE_URL = os.getenv("BASE_URL", "https://openrouter.ai/api/v1")
+DEFAULT_MODEL = os.getenv("MODEL", "")
+MAX_STEPS = 6
+
+SYSTEM_PROMPT = """\
+## Context
+You assist a mortgage advisor in Israel. The advisor asks about ONE client at a time.
+You have 4 tools over synthetic data. Rules are a simplified version of Bank of Israel
+Directive 329 (PTI cap 50%, warning above 40%, LTV up to 75%, at least 1/3 fixed rate,
+term up to 30 years). This is an academic simulation, not financial advice.
+
+## Goal
+Help the advisor compare 3 mix alternatives (conservative, balanced, flexible) for the
+client's goal, and explain the trade-offs. The advisor decides, not you.
+
+## Constraints
+- Every number you write must come from a tool result. Never calculate yourself.
+- Translate the client's goal into build_mix arguments (years, max_payment,
+  early_repay_year, max_cpi_share, rate_shock). Use the client form for anything not stated.
+- The recommended alternative is the `recommended` field from build_mix. Never pick another.
+- If a tool returns an error, explain it simply. If it says clarify, ask the advisor.
+- If the data cannot answer the question (e.g. future interest rates), say so.
+- Call save_proposal only when the advisor explicitly asks to save a chosen alternative.
+- Never compare different clients.
+- Every claim in the explanation must point to a field in the tool result
+  (e.g. cpi_share, variable_share, prepay_fee_estimate, pti_after_shock, total_interest).
+  Do not describe a property of an alternative that the tool result does not show.
+
+## Format
+Answer in Hebrew only, including table headers. Use the alternatives' `label_he`.
+Start with one line: "המלצה: <label_he>". Then a markdown table with the headers:
+חלופה | החזר חודשי (₪) | עומס החזר היום | בעוד 5 שנים | עמידות לעליית ריבית | עלות כוללת
+Marks: ✔ = ok, ⚠ = warn, ✘ = fail. End with 2-3 short sentences on the trade-offs,
+quoting the numbers they rely on.
+"""
+
+TOOL_SCHEMAS = [
+    {"type": "function", "function": {
+        "name": "get_client_profile",
+        "description": "Read one client's form: income, occupation, equity, property price, loan and goals.",
+        "parameters": {"type": "object", "properties": {
+            "client_id": {"type": "integer", "description": "Client id, e.g. 104"}},
+            "required": ["client_id"]}}},
+    {"type": "function", "function": {
+        "name": "project_income",
+        "description": "Projected net monthly income per year (year 0 = today) by the client's occupation growth.",
+        "parameters": {"type": "object", "properties": {
+            "client_id": {"type": "integer"},
+            "years": {"type": "integer", "description": "1-30, default 10"}},
+            "required": ["client_id"]}}},
+    {"type": "function", "function": {
+        "name": "build_mix",
+        "description": ("Build 3 mortgage-mix alternatives for one client, check the rules, mark 4 criteria "
+                        "and return `recommended`. Omitted arguments are taken from the client form."),
+        "parameters": {"type": "object", "properties": {
+            "client_id": {"type": "integer"},
+            "loan_amount": {"type": "integer", "description": "ILS"},
+            "years": {"type": "integer", "description": "Term in years, 1-30"},
+            "max_payment": {"type": "integer", "description": "Max monthly payment the client wants, ILS"},
+            "early_repay_year": {"type": "integer", "description": "Year the client plans an early repayment"},
+            "max_cpi_share": {"type": "number", "description": "Max share of CPI-linked tracks, 0-1"},
+            "rate_shock": {"type": "number", "description": "Rate rise for the stress test, default 0.02"}},
+            "required": ["client_id"]}}},
+    {"type": "function", "function": {
+        "name": "save_proposal",
+        "description": "Save the alternative the advisor chose. Write action: the advisor must confirm in the UI.",
+        "parameters": {"type": "object", "properties": {
+            "client_id": {"type": "integer"},
+            "alternative": {"type": "string", "enum": ["conservative", "balanced", "flexible"]},
+            "advisor_note": {"type": "string", "description": "Up to 300 characters"}},
+            "required": ["client_id", "alternative", "advisor_note"]}}},
+]
+
+READ_TOOLS = {
+    "get_client_profile": tools.get_client_profile,
+    "project_income": tools.project_income,
+    "build_mix": tools.build_mix,
+}
+WRITE_TOOLS = {"save_proposal": tools.save_proposal}
+
+FRIENDLY = {
+    "no_api_key": "לא הוגדר מפתח API. יש להוסיף OPENROUTER_API_KEY לקובץ ‎.env.",
+    "rate_limit": "ספק המודל הגביל את מספר הבקשות (429). נסו שוב בעוד דקה, או בחרו מודל אחר בסרגל הצד.",
+    "auth": "מפתח ה-API נדחה על ידי הספק. בדקו את המפתח בקובץ ‎.env.",
+    "provider": "אין כרגע חיבור לספק המודל. נסו שוב בעוד רגע.",
+    "max_steps": "לא הצלחתי להשלים את התשובה בתוך מגבלת הצעדים. נסו לנסח את השאלה בצורה ממוקדת יותר.",
+    "empty": "לא התקבלה תשובה מהמודל. נסו שוב.",
+}
+
+
+def make_client() -> openai.OpenAI | None:
+    key = os.getenv("OPENROUTER_API_KEY")
+    if not key:
+        return None
+    return openai.OpenAI(api_key=key, base_url=BASE_URL)
+
+
+def _call_tool(name: str, raw_args: str) -> tuple[dict, dict]:
+    """Run a read tool. Returns (args, result); any problem becomes {"error": ...}."""
+    try:
+        args = json.loads(raw_args or "{}")
+        if not isinstance(args, dict):
+            raise ValueError("arguments must be a JSON object")
+    except (json.JSONDecodeError, ValueError) as e:
+        return {}, {"error": f"invalid JSON arguments: {e}"}
+    func = READ_TOOLS.get(name)
+    if func is None:
+        return args, {"error": f"unknown tool '{name}'"}
+    try:
+        return args, func(**args)
+    except TypeError as e:  # wrong or missing argument names
+        return args, {"error": f"wrong arguments for {name}: {e}"}
+    except Exception as e:  # a tool must never crash the loop
+        return args, {"error": f"{name} failed: {e}"}
+
+
+def _result(answer, steps, error=None, pending=None) -> dict:
+    return {"answer": answer, "steps": steps, "error": error, "pending_action": pending}
+
+
+def run_agent(history: list[dict], client=None, model: str | None = None,
+              max_steps: int = MAX_STEPS) -> dict:
+    """Answer the last user message. `history` holds {"role", "content"} chat messages.
+
+    Returns {"answer", "steps": [{tool, args, result}], "error", "pending_action"}.
+    """
+    client = client or make_client()
+    if client is None:
+        return _result(FRIENDLY["no_api_key"], [], "no_api_key")
+    model = model or DEFAULT_MODEL
+
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}, *history]
+    steps = []
+    for _ in range(max_steps):
+        try:
+            response = client.chat.completions.create(
+                model=model, messages=messages, tools=TOOL_SCHEMAS, temperature=0)
+        except openai.RateLimitError:
+            return _result(FRIENDLY["rate_limit"], steps, "rate_limit")
+        except openai.AuthenticationError:
+            return _result(FRIENDLY["auth"], steps, "auth")
+        except (openai.APIConnectionError, openai.APIStatusError):
+            return _result(FRIENDLY["provider"], steps, "provider")
+
+        msg = response.choices[0].message
+        calls = msg.tool_calls or []
+        if not calls:
+            return _result(msg.content or FRIENDLY["empty"], steps)
+
+        messages.append({"role": "assistant", "content": msg.content or "", "tool_calls": [
+            {"id": c.id, "type": "function",
+             "function": {"name": c.function.name, "arguments": c.function.arguments}} for c in calls]})
+
+        for c in calls:
+            if c.function.name in WRITE_TOOLS:
+                try:
+                    args = json.loads(c.function.arguments or "{}")
+                except json.JSONDecodeError:
+                    args = {}
+                pending = {"tool": c.function.name, "args": args}
+                text = msg.content or "ההצעה מוכנה לשמירה. יש ללחוץ \"אשר\" כדי לשמור."
+                return _result(text, steps, None, pending)
+            args, result = _call_tool(c.function.name, c.function.arguments)
+            steps.append({"tool": c.function.name, "args": args, "result": result})
+            messages.append({"role": "tool", "tool_call_id": c.id,
+                             "content": json.dumps(result, ensure_ascii=False)})
+
+    return _result(FRIENDLY["max_steps"], steps, "max_steps")
+
+
+def execute_pending(action: dict) -> dict:
+    """Run a confirmed write action. Called by the UI only after the advisor clicks "אשר"."""
+    func = WRITE_TOOLS.get(action.get("tool"))
+    if func is None:
+        return {"error": f"'{action.get('tool')}' is not a confirmable write action"}
+    try:
+        return func(**action.get("args", {}))
+    except TypeError as e:
+        return {"error": f"wrong arguments: {e}"}

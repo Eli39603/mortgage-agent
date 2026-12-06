@@ -25,6 +25,8 @@ TEMPLATES = {
     "flexible":     {"prime": 0.66, "fixed_unlinked": 0.34, "fixed_cpi_linked": 0.00, "variable_5y_linked": 0.00},
 }
 
+ALT_LABELS_HE = {"conservative": "שמרנית", "balanced": "מאוזנת", "flexible": "גמישה"}
+
 INT_FIELDS = ("client_id", "age", "net_income", "equity", "property_price", "loan_amount",
               "goal_years", "goal_max_payment", "goal_early_repay_year", "goal_low_cpi")
 GOAL_FIELDS = ("goal_max_payment", "goal_early_repay_year", "goal_low_cpi")
@@ -195,6 +197,7 @@ def _build_alternative(name, shares, tracks, loan, years, income_now, income_5y,
     pti_shock = pay_shock / income_now
     return {
         "name": name,
+        "label_he": ALT_LABELS_HE[name],
         "tracks": track_rows,
         "payment_now": payment_now,
         "payment_after_shock": round(pay_shock),
