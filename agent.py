@@ -2,6 +2,9 @@
 
 - OpenAI-compatible client (OpenRouter by default); key from .env, never in code.
 - At most MAX_STEPS model calls per question.
+- Fallback (app only): when a model hits its rate limit (429), the next model in the
+  list answers instead, possibly from another provider with its own key and quota.
+  The evaluation never falls back: every run must use the model under test.
 - Tool errors are returned to the model as observations, never raised.
 - The write tool (save_proposal) is NOT executed by the loop: it is returned as
   `pending_action`, and the UI runs `execute_pending` only after the advisor confirms.
@@ -21,12 +24,19 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 BASE_URL = os.getenv("BASE_URL", "https://openrouter.ai/api/v1")
 DEFAULT_MODEL = os.getenv("MODEL", "")
 MAX_STEPS = 6
-# The models compared in the evaluation; the app offers exactly these (requirement 6).
-MODELS = [
-    "nvidia/nemotron-3.5-super-vl:free",
-    "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "baidu/ernie-5.5-flash-preview:free",
-]
+# Free providers, all OpenAI-compatible: switching provider or model is configuration, not code.
+PROVIDERS = {
+    "openrouter": {"base_url": BASE_URL, "key_env": "OPENROUTER_API_KEY"},
+    "groq": {"base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY"},
+}
+# The models the app offers (requirement 6), in fallback order, and the provider of each.
+# The OpenRouter free quota is per account, so the Groq model is the real backup.
+MODELS = {
+    "nvidia/nemotron-3.5-super-vl:free": "openrouter",
+    "nvidia/nemotron-3-ultra-550b-a55b:free": "openrouter",
+    "baidu/ernie-5.5-flash-preview:free": "openrouter",
+    "openai/gpt-oss-120b": "groq",
+}
 
 SYSTEM_PROMPT = """## Context
 You assist a mortgage advisor in Israel. Each client filled a questionnaire (read it with
@@ -119,7 +129,7 @@ WRITE_TOOLS = {"save_proposal": tools.save_proposal}
 
 FRIENDLY = {
     "no_api_key": "לא הוגדר מפתח API. יש להוסיף OPENROUTER_API_KEY לקובץ ‎.env.",
-    "rate_limit": "ספק המודל הגביל את מספר הבקשות (429). נסו שוב בעוד דקה, או בחרו מודל אחר בסרגל הצד.",
+    "rate_limit": "כל המודלים הזמינים הגיעו למגבלת הבקשות (429). נסו שוב בעוד דקה, או מחר כשהמכסה היומית מתאפסת.",
     "auth": "מפתח ה-API נדחה על ידי הספק. בדקו את המפתח בקובץ ‎.env או ב-Secrets של Streamlit.",
     "provider": "אין כרגע חיבור לספק המודל. נסו שוב בעוד רגע.",
     "max_steps": "לא הצלחתי להשלים את התשובה בתוך מגבלת הצעדים. נסו לנסח את השאלה בצורה ממוקדת יותר.",
@@ -127,11 +137,17 @@ FRIENDLY = {
 }
 
 
-def make_client() -> openai.OpenAI | None:
-    key = os.getenv("OPENROUTER_API_KEY")
+API_ERRORS = ("rate_limit", "provider", "auth")  # provider-side failures that allow a fallback
+
+
+def make_client(model: str | None = None) -> openai.OpenAI | None:
+    """Client for the model's provider (OpenRouter if unknown); None when its key is missing."""
+    provider = PROVIDERS[MODELS.get(model, "openrouter")]
+    key = os.getenv(provider["key_env"])
     if not key:
         return None
-    return openai.OpenAI(api_key=key, base_url=BASE_URL)
+    # No silent SDK retries on 429: the eval waits itself, the app falls back to the next model.
+    return openai.OpenAI(api_key=key, base_url=provider["base_url"], max_retries=0)
 
 
 def _call_tool(name: str, raw_args: str) -> tuple[dict, dict]:
@@ -159,16 +175,36 @@ def _result(answer, steps, error=None, pending=None, model_calls=0) -> dict:
 
 
 def run_agent(history: list[dict], client=None, model: str | None = None,
-              max_steps: int = MAX_STEPS) -> dict:
+              max_steps: int = MAX_STEPS, fallback: bool = False) -> dict:
     """Answer the last user message. `history` holds {"role", "content"} chat messages.
 
-    Returns {"answer", "steps": [{tool, args, result}], "error", "pending_action"}.
+    With fallback=True, a model that is rate-limited (429), unreachable, rejects the key or
+    has no key here is skipped, and the next model in MODELS answers. Returns {"answer",
+    "steps": [{tool, args, result}], "error", "pending_action", "model_calls",
+    "model" (the one that answered, None if none did), "skipped" (models passed over)}.
     """
-    client = client or make_client()
-    if client is None:
-        return _result(FRIENDLY["no_api_key"], [], "no_api_key")
     model = model or DEFAULT_MODEL
+    chain = [model] + ([m for m in MODELS if m != model] if fallback else [])
+    r, used, skipped, calls = None, None, [], 0
+    for m in chain:
+        c = client or make_client(m)
+        if c is None:
+            skipped.append(m)
+            continue
+        r = _run_once(history, c, m, max_steps)
+        calls += r["model_calls"]
+        if r["error"] not in API_ERRORS:
+            used = m
+            break
+        skipped.append(m)
+    if r is None:
+        r = _result(FRIENDLY["no_api_key"], [], "no_api_key")
+    r.update(model_calls=calls, model=used, skipped=skipped)
+    return r
 
+
+def _run_once(history: list[dict], client, model: str, max_steps: int) -> dict:
+    """The agent loop on one model."""
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, *history]
     steps = []
     for calls_made in range(1, max_steps + 1):

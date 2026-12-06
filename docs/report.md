@@ -47,7 +47,11 @@ advisor ──► Streamlit app ──► agent loop (max 6 model calls) ──�
 **Model interface.** OpenAI-compatible client (`BASE_URL`, `MODEL`, key from `.env` / Secrets),
 `temperature = 0`, tool schemas in JSON Schema. Tool errors return to the model as observations.
 The write tool is never executed inside the loop: it is returned as `pending_action`.
-Tests: 129 pytest tests (tools in 5 categories, questionnaire, agent loop with a fake model, scorer).
+Providers and models are configuration (`PROVIDERS`, `MODELS` in `agent.py`): OpenRouter, plus Groq
+as a backup with its own key and quota. In the app, a model that returns 429 or a provider error
+is skipped and the next one answers; the UI says which model answered. The evaluation never
+falls back, so every run uses the model under test.
+Tests: 135 pytest tests (tools in 5 categories, questionnaire, agent loop with a fake model, scorer).
 
 ## 3. Model selection
 
