@@ -81,9 +81,19 @@ tests/             pytest: tools, questionnaire, agent loop (fake model), scorer
 eval/              evaluation set, scorer, runner, report
 ```
 
+## Deploy (free)
+
+1. Sign in at https://share.streamlit.io with GitHub → **Create app** → repo `Eli39603/mortgage-agent`, branch `main`, file `app.py`.
+2. **Advanced settings → Secrets**: `OPENROUTER_API_KEY = "sk-or-..."` (never in the repo).
+3. Note: files written at runtime (`clients.csv`, `proposals.csv`) reset when the app restarts.
+4. Landing page: repo **Settings → Pages** → branch `main`, folder `/docs`.
+
+Report draft: [docs/report.md](docs/report.md) · [Hebrew](docs/report.he.md).
+
 ## Status
 
 - [x] Spec, data, tools, agent loop, app, questionnaire
 - [x] Evaluation set (40 questions) and code
 - [ ] Evaluation runs on 2 models (free tier: 50 requests/day)
-- [ ] Deployment and landing page
+- [x] Landing page and report draft
+- [ ] Deployment (Streamlit Community Cloud) and GitHub Pages

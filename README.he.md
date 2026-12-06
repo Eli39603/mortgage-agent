@@ -92,11 +92,21 @@ python data/generate.py           # יצירה מחדש של הנתונים
 | `tests/` | טסטים לכלים, לשאלון, ללולאה (מודל מדומה) ולבודק ההערכה |
 | `eval/` | סט הערכה, בודק, הרצה ודוח |
 
+## העלאה לענן (חינם)
+
+1. התחברות ל-https://share.streamlit.io עם GitHub → **Create app** → מאגר `Eli39603/mortgage-agent`, ענף `main`, קובץ `app.py`.
+2. **Advanced settings → Secrets**: `OPENROUTER_API_KEY = "sk-or-..."` (אף פעם לא במאגר).
+3. שימו לב: קבצים שנכתבים בזמן ריצה (`clients.csv`, `proposals.csv`) מתאפסים כשהאפליקציה עולה מחדש.
+4. עמוד נחיתה: במאגר **Settings → Pages** → ענף `main`, תיקייה `/docs`.
+
+טיוטת הדוח: [docs/report.he.md](docs/report.he.md) · [אנגלית](docs/report.md).
+
 ## סטטוס
 
 - [x] מפרט, נתונים, כלים, לולאת סוכן, אפליקציה, שאלון
 - [x] סט הערכה (40 שאלות) והקוד שלו
 - [ ] הרצות הערכה על 2 מודלים (שכבה חינמית: 50 בקשות ביום)
-- [ ] העלאה לענן ועמוד נחיתה
+- [x] עמוד נחיתה וטיוטת דוח
+- [ ] העלאה ל-Streamlit Community Cloud ו-GitHub Pages
 
 </div>

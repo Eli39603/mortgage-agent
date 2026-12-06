@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>סוכן לבניית תמהיל משכנתא</title>
+  <style>
+    :root { --ink:#1d2433; --muted:#5b6475; --line:#e3e6ec; --bg:#fafbfc; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI",Arial,sans-serif; color:var(--ink); background:#fff; line-height:1.7; }
+    header { text-align:center; padding:56px 20px 28px; background:var(--bg); border-bottom:1px solid var(--line); }
+    h1 { font-size:2.2rem; margin:0 0 8px; }
+    .subtitle { color:var(--muted); font-size:1.1rem; margin:0 0 14px; }
+    .affil { color:var(--muted); font-size:.95rem; }
+    .links { margin-top:22px; display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+    .links a { background:var(--ink); color:#fff; text-decoration:none; padding:9px 18px; border-radius:999px; }
+    .links a.todo { background:#9aa3b2; }
+    main { max-width:880px; margin:0 auto; padding:24px 20px 60px; }
+    section { margin:36px 0; }
+    h2 { font-size:1.45rem; border-bottom:1px solid var(--line); padding-bottom:6px; }
+    .video { position:relative; padding-top:56.25%; background:#eef0f4; border-radius:10px; overflow:hidden; }
+    .video .placeholder, .video iframe { position:absolute; inset:0; width:100%; height:100%; border:0; display:flex; align-items:center; justify-content:center; color:var(--muted); }
+    table { border-collapse:collapse; width:100%; }
+    th, td { border:1px solid var(--line); padding:7px 10px; text-align:right; }
+    th { background:var(--bg); }
+    code, pre { direction:ltr; }
+    pre { background:var(--bg); border:1px solid var(--line); padding:12px; overflow-x:auto; font-size:.85rem; text-align:left; }
+    img { max-width:100%; }
+    .note { color:var(--muted); font-size:.9rem; }
+    footer { text-align:center; color:var(--muted); font-size:.85rem; padding:24px; border-top:1px solid var(--line); }
+  </style>
+</head>
+<body>
+<header>
+  <h1>סוכן לבניית תמהיל משכנתא</h1>
+  <p class="subtitle">משאלון של לקוח לשלוש חלופות תמהיל. הסוכן ממליץ, היועץ מחליט.</p>
+  <p><!-- TODO: שמות חברי הקבוצה --> חברי הקבוצה</p>
+  <p class="affil">מודלי שפה וסוכנים ממוחשבים · אוניברסיטת אריאל · תשפ"ז</p>
+  <div class="links">
+    <a href="report.pdf">📄 דוח (PDF)</a>
+    <a href="https://github.com/Eli39603/mortgage-agent">💻 קוד</a>
+    <a class="todo" href="#demo">▶ הדגמה חיה</a>
+    <a class="todo" href="#video">🎬 סרטון</a>
+    <a href="index.html">English</a>
+  </div>
+</header>
+
+<main>
+  <section>
+    <h2>תקציר</h2>
+    <p>בניית תמהיל משכנתא מתחילה בהבנת הלקוח: סטודנט למדעי המחשב עם הכנסה נמוכה היום ועקומת הכנסה תלולה
+    צריך תמהיל אחר מלקוח עם הכנסה שטוחה שכל שינוי בהחזר מפריע לו. הסוכן שלנו מאפשר ליועץ למלא עם הלקוח שאלון,
+    כולל תשובה חופשית על התוכניות של הלקוח. מודל שפה קורא את השאלון ומתרגם את הטקסט החופשי לארגומנטים לכלים
+    (למשל "ההורים יעזרו לנו עם 200 אלף בעוד 4 שנים" ← פירעון מוקדם בשנה 4). כלים דטרמיניסטיים מעריכים את ההכנסה,
+    בונים שלוש חלופות (שמרנית, מאוזנת, גמישה), בודקים גרסה מפושטת של הוראה 329 של בנק ישראל, מחשבים פרופיל סיכון
+    וממליצים על חלופה. המודל מסביר, היועץ מחליט.</p>
+    <p class="note">סימולציה אקדמית: נתונים סינתטיים, ריביות להמחשה וכללים מפושטים. אינו ייעוץ פיננסי.</p>
+  </section>
+
+  <section id="video">
+    <h2>סרטון</h2>
+    <div class="video"><div class="placeholder">סרטון של 3-5 דקות, בקרוב</div></div>
+  </section>
+
+  <section id="demo">
+    <h2>הדגמה חיה</h2>
+    <p>האפליקציה רצה ב-Streamlit Community Cloud. בשכבה החינמית היא נרדמת אחרי זמן ללא שימוש, והטעינה הראשונה עשויה לקחת כדקה.</p>
+  </section>
+
+  <section>
+    <h2>איך זה עובד</h2>
+    <table>
+      <tr><th>כלי</th><th>תפקיד</th></tr>
+      <tr><td><code>get_client_profile</code></td><td>תשובות השאלון, כולל הטקסט החופשי</td></tr>
+      <tr><td><code>project_income</code></td><td>הכנסה צפויה לכל שנה (עיסוק + ציפיית הלקוח)</td></tr>
+      <tr><td><code>build_mix</code></td><td>3 חלופות, בדיקת כללים, 4 קריטריונים, פרופיל סיכון, המלצה</td></tr>
+      <tr><td><code>save_proposal</code></td><td>שמירת בחירת היועץ, רק אחרי "אשר"</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>הערכה</h2>
+    <p>40 שאלות שנכתבו לפני ההרצה (20 רגילות, 4 ניתוח טקסט חופשי, 10 מקרי קצה כולל בדיקת prompt injection,
+    6 הבהרה ושאלות בלי תשובה). is_correct כתוב בקוד, כל ריצה מתחילה בשיחה חדשה, ואותו סוכן רץ על שני מודלים חינמיים.
+    דיוק c/R עם רווח Wilson ‏95%:</p>
+    <p><img src="wilson.png" alt="דיוק עם רווח Wilson לכל מודל"></p>
+  </section>
+</main>
+
+<footer>
+  המבנה של העמוד מבוסס על <a href="https://github.com/eliahuhorwitz/Academic-project-page-template">Academic Project Page Template</a>,
+  שמבוסס על עמוד הפרויקט <a href="https://nerfies.github.io">Nerfies</a>, ברישיון
+  <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
+</footer>
+</body>
+</html>
