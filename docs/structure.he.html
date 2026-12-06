@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>מבנה הפרויקט · יועץ תמהיל משכנתא</title>
+  <style>
+    :root { --navy:#13294B; --green:#13A36B; --amber:#F5B800; --muted:#5B6B7C; --line:#E3EAE6; --bg:#F8FBF9; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Noto Sans Hebrew","Segoe UI",Arial,sans-serif; color:var(--navy); background:var(--bg); line-height:1.65; }
+    main { max-width:920px; margin:0 auto; padding:40px 20px 60px; }
+    h1 { font-size:2.2rem; margin:0 0 6px; }
+    h1 span, h2 span { color:var(--green); }
+    h2 { font-size:1.4rem; margin:40px 0 12px; }
+    .lead { font-size:1.1rem; color:#33475B; margin:0 0 8px; }
+    .muted { color:var(--muted); font-size:.92rem; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:20px; padding:20px 24px; box-shadow:0 8px 28px rgba(19,41,75,.06); }
+    .flow { display:flex; flex-wrap:wrap; gap:10px; align-items:stretch; }
+    .flow .box { flex:1 1 0; min-width:120px; background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px; text-align:center; }
+    .flow .box b { display:block; font-size:1.05rem; }
+    .flow .box small { color:var(--muted); }
+    .flow .arrow { align-self:center; color:var(--green); font-size:1.4rem; font-weight:900; }
+    .flow .box.ai { border:2px solid var(--green); }
+    .flow .box.human { border:2px solid var(--amber); }
+    table { border-collapse:collapse; width:100%; background:#fff; border-radius:14px; overflow:hidden; }
+    th, td { border:1px solid var(--line); padding:8px 12px; text-align:right; vertical-align:top; }
+    th { background:#EEF4F0; }
+    code { direction:ltr; unicode-bidi:embed; background:#EEF4F0; padding:1px 6px; border-radius:6px; font-size:.9rem; }
+    ul { padding-right:20px; }
+    footer { text-align:center; color:var(--muted); font-size:.85rem; margin-top:50px; }
+    a { color:var(--green); font-weight:600; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>יועץ תמהיל משכנתא: <span>מבנה הפרויקט</span></h1>
+  <p class="lead">סוכן AI שעוזר ליועץ משכנתאות. הלקוח ממלא שאלון, הסוכן מנתח אותו ומציג 3 חלופות לתמהיל
+    (שמרנית, מאוזנת, גמישה) עם המלצה לפי פרופיל הסיכון של הלקוח. <b>היועץ הוא שמחליט.</b></p>
+  <p class="muted">סימולציה אקדמית: נתונים סינתטיים וכללים מפושטים לפי הוראה 329 של בנק ישראל. אינו ייעוץ פיננסי.
+    · <a href="https://mortgage-advisor-agent.streamlit.app">לאפליקציה</a>
+    · <a href="https://github.com/Eli39603/mortgage-agent">לקוד ב-GitHub</a>
+    · <a href="structure.html">English</a></p>
+
+  <h2>איך זה <span>עובד?</span></h2>
+  <div class="flow">
+    <div class="box human"><b>1. שאלון</b><small>היועץ ממלא עם הלקוח: הכנסה, משפחה, הנכס, מטרות, תוכניות בטקסט חופשי</small></div>
+    <div class="arrow">←</div>
+    <div class="box ai"><b>2. הסוכן</b><small>מודל שפה חינמי קורא את השאלון ומחליט אילו כלים להפעיל</small></div>
+    <div class="arrow">←</div>
+    <div class="box"><b>3. הכלים</b><small>פונקציות Python שעושות את כל החישובים, בלי ניחושים</small></div>
+    <div class="arrow">←</div>
+    <div class="box"><b>4. 3 חלופות</b><small>בדיקה מול הכללים, פרופיל סיכון והמלצה, בטבלה ובגרף</small></div>
+    <div class="arrow">←</div>
+    <div class="box human"><b>5. היועץ מחליט</b><small>שמירה רק אחרי לחיצה על "אשר"</small></div>
+  </div>
+  <p class="muted">העיקרון: <b>המודל מחליט מה לעשות, הקוד מחשב.</b> כל מספר בתשובה מגיע מתוצאה של כלי,
+    וכך אפשר לבדוק אותו בקוד.</p>
+
+  <h2>4 <span>הכלים</span> של הסוכן</h2>
+  <table>
+    <tr><th>כלי</th><th>מה הוא עושה</th></tr>
+    <tr><td><code>get_client_profile</code></td><td>קורא את השאלון של לקוח, כולל הטקסט החופשי על התוכניות</td></tr>
+    <tr><td><code>project_income</code></td><td>מחשב צפי הכנסה לכל שנה לפי העיסוק ולפי מה שהלקוח צופה</td></tr>
+    <tr><td><code>build_mix</code></td><td>בונה 3 חלופות, בודק אותן מול הכללים, מחשב פרופיל סיכון וממליץ על אחת</td></tr>
+    <tr><td><code>save_proposal</code></td><td>שומר את החלופה שהיועץ בחר. רץ רק אחרי אישור בממשק</td></tr>
+  </table>
+
+  <h2>מבנה <span>התיקיות</span></h2>
+  <table>
+    <tr><th>קובץ או תיקייה</th><th>תפקיד</th></tr>
+    <tr><td><code>app.py</code></td><td>הממשק (Streamlit): שיחה, שאלון, כרטיסי חלופות וגרף</td></tr>
+    <tr><td><code>agent.py</code></td><td>לולאת הסוכן: שולח למודל, מריץ כלים, עד 6 צעדים</td></tr>
+    <tr><td><code>tools.py</code></td><td>4 הכלים וכל החישובים: החזר חודשי, עומס החזר, פרופיל סיכון</td></tr>
+    <tr><td><code>intake.py</code></td><td>בדיקה ושמירה של שאלון לקוח חדש</td></tr>
+    <tr><td><code>data/generate.py</code></td><td>יוצר את הנתונים הסינתטיים, עם seed קבוע</td></tr>
+    <tr><td><code>data/*.csv</code></td><td>לקוחות, מסלולים, צמיחת הכנסה לפי עיסוק, הצעות שנשמרו</td></tr>
+    <tr><td><code>eval/questions.json</code></td><td>40 שאלות בדיקה: רגילות, טקסט חופשי, מקרי קצה, הבהרה</td></tr>
+    <tr><td><code>eval/scoring.py</code></td><td>כלל ההצלחה (is_correct) ורווח וילסון</td></tr>
+    <tr><td><code>eval/run_eval.py</code></td><td>מריץ את סט הבדיקה על מודל אחד</td></tr>
+    <tr><td><code>eval/report.py</code></td><td>טבלת התוצאות וגרף וילסון</td></tr>
+    <tr><td><code>tests/</code></td><td>129 בדיקות pytest, בלי צורך במפתח API</td></tr>
+    <tr><td><code>docs/</code></td><td>עמוד הנחיתה, הדוח והעמוד הזה</td></tr>
+    <tr><td><code>SPEC.md</code></td><td>האפיון המלא</td></tr>
+    <tr><td><code>CLAUDE.md</code></td><td>קובץ ההנחיות לכלי ה-AI</td></tr>
+    <tr><td><code>.env.example</code></td><td>שמות משתני הסביבה. המפתח עצמו נמצא רק ב-.env</td></tr>
+  </table>
+
+  <h2>איך <span>מריצים?</span></h2>
+  <div class="card">
+    <ul>
+      <li>התקנה: <code>pip install -r requirements.txt</code>, ואז מעתיקים את <code>.env.example</code> ל-<code>.env</code> ומכניסים מפתח OpenRouter.</li>
+      <li>האפליקציה: <code>streamlit run app.py</code></li>
+      <li>הבדיקות: <code>pytest -q</code></li>
+      <li>ההערכה: <code>python eval/run_eval.py --model &lt;model&gt;</code> ואחריה <code>python eval/report.py</code></li>
+    </ul>
+  </div>
+
+  <footer>פרויקט בקורס מודלי שפה וסוכנים ממוחשבים, אוניברסיטת אריאל</footer>
+</main>
+</body>
+</html>

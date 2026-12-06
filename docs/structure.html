@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project structure · Mortgage Mix Advisor</title>
+  <style>
+    :root { --navy:#13294B; --green:#13A36B; --amber:#F5B800; --muted:#5B6B7C; --line:#E3EAE6; --bg:#F8FBF9; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI",Arial,sans-serif; color:var(--navy); background:var(--bg); line-height:1.65; }
+    main { max-width:920px; margin:0 auto; padding:40px 20px 60px; }
+    h1 { font-size:2.2rem; margin:0 0 6px; }
+    h1 span, h2 span { color:var(--green); }
+    h2 { font-size:1.4rem; margin:40px 0 12px; }
+    .lead { font-size:1.1rem; color:#33475B; margin:0 0 8px; }
+    .muted { color:var(--muted); font-size:.92rem; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:20px; padding:20px 24px; box-shadow:0 8px 28px rgba(19,41,75,.06); }
+    .flow { display:flex; flex-wrap:wrap; gap:10px; align-items:stretch; }
+    .flow .box { flex:1 1 0; min-width:120px; background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px; text-align:center; }
+    .flow .box b { display:block; font-size:1.05rem; }
+    .flow .box small { color:var(--muted); }
+    .flow .arrow { align-self:center; color:var(--green); font-size:1.4rem; font-weight:900; }
+    .flow .box.ai { border:2px solid var(--green); }
+    .flow .box.human { border:2px solid var(--amber); }
+    table { border-collapse:collapse; width:100%; background:#fff; border-radius:14px; overflow:hidden; }
+    th, td { border:1px solid var(--line); padding:8px 12px; text-align:left; vertical-align:top; }
+    th { background:#EEF4F0; }
+    code { direction:ltr; unicode-bidi:embed; background:#EEF4F0; padding:1px 6px; border-radius:6px; font-size:.9rem; }
+    .tree { direction:ltr; text-align:left; font-family:Consolas,monospace; font-size:.92rem; white-space:pre; overflow-x:auto; }
+    .tree .c { color:var(--muted); }
+    ul { padding-left:20px; }
+    footer { text-align:center; color:var(--muted); font-size:.85rem; margin-top:50px; }
+    a { color:var(--green); font-weight:600; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Mortgage Mix Advisor: <span>project structure</span></h1>
+  <p class="lead">An AI agent that helps a mortgage advisor. The client fills a questionnaire, the agent analyzes it and
+    shows 3 mix alternatives (conservative, balanced, flexible) with a recommendation that fits the client's risk profile.
+    <b>The advisor decides.</b></p>
+  <p class="muted">Academic simulation: synthetic data and simplified Bank of Israel Directive 329 rules. Not financial advice.
+    · <a href="https://mortgage-advisor-agent.streamlit.app">Live app</a>
+    · <a href="https://github.com/Eli39603/mortgage-agent">Code on GitHub</a>
+    · <a href="structure.he.html">עברית</a></p>
+
+  <h2>How it <span>works</span></h2>
+  <div class="flow">
+    <div class="box human"><b>1. Questionnaire</b><small>The advisor fills it with the client: income, family, property, goals, free-text plans</small></div>
+    <div class="arrow">→</div>
+    <div class="box ai"><b>2. The agent</b><small>A free LLM reads the questionnaire and decides which tools to call</small></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>3. The tools</b><small>Python functions that do every calculation, no guessing</small></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>4. 3 alternatives</b><small>Rule checks, risk profile and a recommendation, in a table and a chart</small></div>
+    <div class="arrow">→</div>
+    <div class="box human"><b>5. The advisor decides</b><small>Saved only after clicking "confirm"</small></div>
+  </div>
+  <p class="muted">The principle: <b>the model decides what to do, the code calculates.</b> Every number in an answer
+    comes from a tool result, so it can be checked in code.</p>
+
+  <h2>The agent's <span>4 tools</span></h2>
+  <table>
+    <tr><th>Tool</th><th>What it does</th></tr>
+    <tr><td><code>get_client_profile</code></td><td>Reads one client's questionnaire, including the free-text plans</td></tr>
+    <tr><td><code>project_income</code></td><td>Projects income per year from the occupation and the client's own outlook</td></tr>
+    <tr><td><code>build_mix</code></td><td>Builds 3 alternatives, checks the rules, computes the risk profile and recommends one</td></tr>
+    <tr><td><code>save_proposal</code></td><td>Saves the advisor's choice. Runs only after confirmation in the UI</td></tr>
+  </table>
+
+  <h2>Folder <span>structure</span></h2>
+  <div class="card tree">mortgage-agent/
+├── app.py              <span class="c"># UI (Streamlit): chat, questionnaire, alternative cards and chart</span>
+├── agent.py            <span class="c"># agent loop: calls the model, runs tools, up to 6 steps</span>
+├── tools.py            <span class="c"># the 4 tools and all calculations (payment, PTI, risk profile)</span>
+├── intake.py           <span class="c"># validates and saves a new client's questionnaire</span>
+├── data/
+│   ├── generate.py     <span class="c"># creates the synthetic data (fixed seed)</span>
+│   └── *.csv           <span class="c"># clients, tracks, income growth by occupation, saved proposals</span>
+├── eval/
+│   ├── questions.json  <span class="c"># 40 test questions: normal, free text, edge cases, clarify</span>
+│   ├── scoring.py      <span class="c"># success rule (is_correct) and the Wilson interval</span>
+│   ├── run_eval.py     <span class="c"># runs the set on one model</span>
+│   └── report.py       <span class="c"># results table and Wilson chart</span>
+├── tests/              <span class="c"># 129 pytest tests, no API key needed</span>
+├── docs/               <span class="c"># landing page, report and this page</span>
+├── SPEC.md             <span class="c"># full specification</span>
+├── CLAUDE.md           <span class="c"># instructions file for the AI coding tool</span>
+└── .env.example        <span class="c"># environment variable names (the key lives only in .env)</span></div>
+
+  <h2>How to <span>run</span></h2>
+  <div class="card">
+    <ul>
+      <li>Install: <code>pip install -r requirements.txt</code>, copy <code>.env.example</code> to <code>.env</code> and add an OpenRouter key.</li>
+      <li>App: <code>streamlit run app.py</code></li>
+      <li>Tests: <code>pytest -q</code></li>
+      <li>Evaluation: <code>python eval/run_eval.py --model &lt;model&gt;</code>, then <code>python eval/report.py</code></li>
+    </ul>
+  </div>
+
+  <footer>Project for the course Language Models and Computerized Agents, Ariel University</footer>
+</main>
+</body>
+</html>

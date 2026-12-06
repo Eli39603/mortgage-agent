@@ -21,6 +21,12 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 BASE_URL = os.getenv("BASE_URL", "https://openrouter.ai/api/v1")
 DEFAULT_MODEL = os.getenv("MODEL", "")
 MAX_STEPS = 6
+# The models compared in the evaluation; the app offers exactly these (requirement 6).
+MODELS = [
+    "nvidia/nemotron-3.5-super-vl:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "baidu/ernie-5.5-flash-preview:free",
+]
 
 SYSTEM_PROMPT = """## Context
 You assist a mortgage advisor in Israel. Each client filled a questionnaire (read it with
