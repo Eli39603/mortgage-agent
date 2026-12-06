@@ -16,6 +16,7 @@ LTV_MAX = 0.75
 VARIABLE_MAX = 2 / 3
 MAX_YEARS = 30
 NOTE_MAX_LEN = 300
+CPI_ASSUMPTION = 0.02  # stated assumption for total cost of CPI-linked tracks, not a forecast
 
 # Mix templates: share of the loan per track (SPEC.md section 4).
 TEMPLATES = {
@@ -67,6 +68,14 @@ def monthly_payment(principal: float, annual_rate: float, years: int) -> float:
         return principal / n
     r = annual_rate / 12
     return principal * r / (1 - (1 + r) ** -n)
+
+
+def total_paid(principal: float, annual_rate: float, years: int, annual_cpi: float) -> float:
+    """Total paid over the term; each payment k is indexed by (1 + annual_cpi)^(k/12)."""
+    p = monthly_payment(principal, annual_rate, years)
+    if annual_cpi == 0:
+        return p * years * 12
+    return sum(p * (1 + annual_cpi) ** (k / 12) for k in range(1, years * 12 + 1))
 
 
 def remaining_balance(principal: float, annual_rate: float, years: int, after_years: int) -> float:
@@ -171,7 +180,8 @@ def _build_alternative(name, shares, tracks, loan, years, income_now, income_5y,
         ps = monthly_payment(amount, rate + rate_shock, years) if info["is_variable"] else p
         pay_now += p
         pay_shock += ps
-        interest += p * years * 12 - amount
+        cpi = CPI_ASSUMPTION if info["is_cpi_linked"] else 0.0
+        interest += total_paid(amount, rate, years, cpi) - amount
         if early_repay_year:
             fee += remaining_balance(amount, rate, years, early_repay_year) * info["prepay_fee"]
         track_rows.append({"track": t, "label_he": info["label_he"], "share": round(amount / loan, 4),
@@ -273,6 +283,7 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         "net_income_now": income_now,
         "net_income_in_5_years": income_5y,
         "rate_shock": rate_shock,
+        "cpi_assumption": CPI_ASSUMPTION,
         "max_payment": max_payment,
         "early_repay_year": early_repay_year,
         "max_cpi_share": max_cpi_share,

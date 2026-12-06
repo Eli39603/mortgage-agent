@@ -30,6 +30,21 @@ def test_remaining_balance_boundaries():
     assert tools.remaining_balance(100_000, 0.05, 20, 20) == pytest.approx(0, abs=0.01)
 
 
+def test_total_paid_without_inflation_is_payments_times_months():
+    expected = tools.monthly_payment(100_000, 0.05, 20) * 240
+    assert tools.total_paid(100_000, 0.05, 20, 0.0) == pytest.approx(expected)
+
+
+def test_total_paid_zero_rate_with_inflation():
+    # 0% rate, 1 year, 2% CPI: each monthly payment 100,000/12 is indexed by (1.02)^(k/12).
+    expected = sum(100_000 / 12 * 1.02 ** (k / 12) for k in range(1, 13))
+    assert tools.total_paid(100_000, 0.0, 1, 0.02) == pytest.approx(expected)
+
+
+def test_linked_track_costs_more_with_cpi_assumption():
+    assert tools.total_paid(100_000, 0.033, 20, 0.02) > tools.total_paid(100_000, 0.033, 20, 0.0)
+
+
 @pytest.mark.parametrize("pti, mark", [
     (0.30, "ok"), (0.40, "ok"), (0.4001, "warn"), (0.50, "warn"), (0.5001, "fail"),
 ])
