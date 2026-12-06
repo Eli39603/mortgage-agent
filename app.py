@@ -97,8 +97,8 @@ header[data-testid="stHeader"] {background: transparent;}
        border: 1px solid var(--line); text-align: center;}
 .step .num {width: 44px; height: 44px; border-radius: 50%; background: #E7F6EE; color: var(--green);
             font-weight: 900; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; margin: 0 auto 10px auto;}
-.step h3 {font-size: 1.15rem; font-weight: 800; color: var(--navy); margin: 0 0 6px 0; padding: 0;}
-.step p {color: var(--muted); font-size: .95rem; margin: 0; line-height: 1.5;}
+.step .t {font-size: 1.15rem; font-weight: 800; color: var(--navy); margin: 0 0 6px 0;}
+.step p {color: var(--muted); font-size: .95rem; margin: 0 auto; line-height: 1.5; max-width: 260px; text-align: center;}
 @media (max-width: 800px) {.steps {grid-template-columns: 1fr;} .hero .h {font-size: 2.1rem;}}
 
 /* alternative cards */
@@ -182,11 +182,11 @@ def hero(kicker: str, dark: str, accent: str, text: str, small: bool = False) ->
 
 STEPS = [("1", "שאלון", "ממלאים עם הלקוח הכנסה, משפחה, הנכס, מטרות ותוכניות בטקסט חופשי."),
          ("2", "ניתוח", "הסוכן קורא את השאלון, כולל התוכניות, ומחשב פרופיל סיכון וצפי הכנסה."),
-         ("3", "3 חלופות והמלצה", "שמרנית, מאוזנת וגמישה, בדיקה מול כללי בנק ישראל, והמלצה מנומקת. ההחלטה שלכם.")]
+         ("3", "3 חלופות והמלצה", "שמרנית, מאוזנת וגמישה, בדיקה מול כללי בנק ישראל והמלצה מנומקת.")]
 
 
 def how_it_works() -> None:
-    cards = "".join(f'<div class="step"><div class="num">{n}</div><h3>{t}</h3><p>{d}</p></div>' for n, t, d in STEPS)
+    cards = "".join(f'<div class="step"><div class="num">{n}</div><div class="t">{t}</div><p>{d}</p></div>' for n, t, d in STEPS)
     st.markdown(f'<div class="section">איך זה <span>עובד?</span></div><div class="steps">{cards}</div>',
                 unsafe_allow_html=True)
 
