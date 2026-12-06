@@ -51,7 +51,7 @@ def main() -> None:
         todo = todo[:args.limit]
     print(f"{args.model}: {len(todo)} to run")
 
-    client = agent.make_client()
+    client = agent.make_client(args.model)  # no fallback: every run uses the model under test
     for q in todo:
         run = agent.run_agent([{"role": "user", "content": q["question"]}], client=client, model=args.model)
         if run["error"] == "rate_limit":

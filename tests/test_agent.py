@@ -177,3 +177,68 @@ def test_save_proposal_is_not_executed_without_confirmation(tmp_path, monkeypatc
 
 def test_execute_pending_rejects_other_tools():
     assert "error" in agent.execute_pending({"tool": "build_mix", "args": {"client_id": 104}})
+
+
+# ---------- fallback between models (app only) ----------
+
+class ByModelClient:
+    """Fake client whose behaviour depends on the requested model."""
+
+    def __init__(self, behaviour):
+        self.behaviour = behaviour   # model -> exception class or reply text
+        self.models = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kwargs):
+        self.models.append(kwargs["model"])
+        b = self.behaviour[kwargs["model"]]
+        if isinstance(b, type):
+            raise make_error(b)
+        return reply(b)
+
+
+def test_fallback_skips_rate_limited_model():
+    first, second, *_ = agent.MODELS
+    fake = ByModelClient({first: openai.RateLimitError, second: "תשובה"})
+    r = agent.run_agent(history(), client=fake, model=first, fallback=True)
+    assert r["answer"] == "תשובה" and r["error"] is None
+    assert r["model"] == second and r["skipped"] == [first]
+    assert r["model_calls"] == 2
+
+
+def test_no_fallback_by_default_keeps_the_model_under_test():
+    first, *_ = agent.MODELS
+    fake = ByModelClient({first: openai.RateLimitError})
+    r = agent.run_agent(history(), client=fake, model=first)
+    assert r["error"] == "rate_limit" and r["model"] is None
+    assert fake.models == [first]
+
+
+def test_fallback_all_models_limited_is_friendly():
+    fake = ByModelClient({m: openai.RateLimitError for m in agent.MODELS})
+    r = agent.run_agent(history(), client=fake, model=next(iter(agent.MODELS)), fallback=True)
+    assert r["error"] == "rate_limit" and r["model"] is None
+    assert fake.models == list(agent.MODELS)
+    assert "Traceback" not in r["answer"]
+
+
+def test_fallback_on_provider_error_too():
+    first, second, *_ = agent.MODELS
+    fake = ByModelClient({first: openai.APIConnectionError, second: "תשובה"})
+    r = agent.run_agent(history(), client=fake, model=first, fallback=True)
+    assert r["model"] == second
+
+
+def test_fallback_skips_provider_without_key(monkeypatch):
+    groq = next(m for m, p in agent.MODELS.items() if p == "groq")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    r = agent.run_agent(history(), model=groq, fallback=True)
+    assert r["error"] == "no_api_key" and r["model"] is None
+    assert agent.make_client(groq) is None
+
+
+def test_make_client_uses_the_models_provider(monkeypatch):
+    groq = next(m for m, p in agent.MODELS.items() if p == "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    assert "groq.com" in str(agent.make_client(groq).base_url)

@@ -130,7 +130,7 @@ def new_conversation() -> None:
 if "messages" not in st.session_state:
     new_conversation()
     st.session_state.mode = CHAT
-    st.session_state.model = agent.DEFAULT_MODEL if agent.DEFAULT_MODEL in agent.MODELS else agent.MODELS[0]
+    st.session_state.model = agent.DEFAULT_MODEL if agent.DEFAULT_MODEL in agent.MODELS else next(iter(agent.MODELS))
     st.session_state.new_client = None
     st.session_state.saved_client = None
 
@@ -144,11 +144,12 @@ def go(mode: str) -> None:
 # ---------- sidebar: requirement 6 (model picker) and 1 ("new conversation") ----------
 with st.sidebar:
     st.markdown("### הגדרות")
-    st.selectbox("מודל", agent.MODELS, key="model")
+    st.selectbox("מודל", list(agent.MODELS), key="model")
     if st.button("🆕 שיחה חדשה", use_container_width=True):
         new_conversation()
         st.session_state.mode = CHAT
         st.rerun()
+    st.caption("אם המודל שנבחר הגיע למגבלת הבקשות, עונה אוטומטית המודל הבא ברשימה.")
     st.caption("האפליקציה רצה בשכבה חינמית: אחרי זמן ללא שימוש היא נרדמת, "
                "והטעינה הראשונה עשויה לקחת כדקה.")
 model = st.session_state.model
@@ -356,6 +357,8 @@ def render_message(m: dict) -> None:
             st.warning(m["content"])
         else:
             st.markdown(m["content"])
+        if m.get("fallback_model"):
+            st.caption(f'המודל שנבחר לא היה זמין (מגבלת בקשות או תקלה אצל הספק). ענה: {m["fallback_model"]}')
 
 
 def chat_page() -> None:
@@ -406,12 +409,14 @@ def chat_page() -> None:
         history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
         with st.spinner("הסוכן מנתח..."):
             try:
-                r = agent.run_agent(history, model=model)
+                r = agent.run_agent(history, model=model, fallback=True)
             except Exception:  # never show a traceback
                 r = {"answer": "אירעה תקלה לא צפויה. נסו שוב או בחרו מודל אחר.", "steps": [],
                      "error": "unexpected", "pending_action": None}
+        used = r.get("model")
         st.session_state.messages.append({"role": "assistant", "content": r["answer"],
-                                          "steps": r["steps"], "error": r["error"]})
+                                          "steps": r["steps"], "error": r["error"],
+                                          "fallback_model": used if used and used != model else None})
         st.session_state.pending = r["pending_action"]
         st.rerun()
 
