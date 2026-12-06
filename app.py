@@ -35,46 +35,82 @@ TOLERANCE_HE = {"low": "מפריעות מאוד", "medium": "מפריעות קצ
 EMPLOYMENT_HE = {"salaried": "שכיר/ה", "self_employed": "עצמאי/ת"}
 DWELLING_HE = {"sole": "דירה יחידה", "replacement": "דירה חלופית (משפרי דיור)", "investment": "דירה להשקעה"}
 
-st.set_page_config(page_title="יועץ תמהיל משכנתא", page_icon="🏠", layout="wide")
+st.set_page_config(page_title="יועץ תמהיל משכנתא", page_icon="🏠", layout="wide",
+                   initial_sidebar_state="collapsed")
 
-# Requirement 8: Hebrew, right-to-left. Plus the visual style (font, header, cards, footer).
+# Requirement 8: Hebrew, right-to-left. Plus the visual style: light landing-page look,
+# navy text, green accent, amber call-to-action, large rounded cards.
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap');
+:root {--navy: #13294B; --green: #13A36B; --amber: #F5B800; --muted: #5B6B7C; --line: #E3EAE6;}
 html, body, .stApp, .stMarkdown, button, input, textarea, select, label {font-family: 'Heebo', sans-serif !important;}
-.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stSidebar"] {direction: rtl; text-align: right;}
+.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stPopoverBody"] {direction: rtl; text-align: right;}
 [data-testid="stTable"], [data-testid="stDataFrame"], [data-testid="stVegaLiteChart"], pre, code {direction: ltr;}
-#MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display: none !important;}
-.block-container {padding-top: 3.5rem; max-width: 1150px;}
+.stApp {background: radial-gradient(1200px 500px at 50% -120px, #E7F6EE 0%, #F8FBF9 55%, #FFFFFF 100%);}
+#MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"],
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] {display: none !important;}
+header[data-testid="stHeader"] {background: transparent;}
+.block-container {padding-top: 3.2rem; max-width: 1120px;}
+.stButton button, [data-testid="stPopover"] button {border-radius: 14px; font-weight: 600;}
 
-.hero {background: linear-gradient(135deg, #12304F 0%, #1F4E79 60%, #2E6DA4 100%); color: #fff;
-       border-radius: 18px; padding: 28px 34px; margin-bottom: 22px; box-shadow: 0 8px 24px rgba(18,48,79,.18);}
-.hero h1 {color: #fff; font-size: 2.1rem; font-weight: 800; margin: 0 0 6px 0; padding: 0;}
-.hero p {color: #D6E4F2; font-size: 1.05rem; margin: 0 0 14px 0;}
-.hero .pill {display: inline-block; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25);
-             border-radius: 999px; padding: 4px 14px; margin: 0 0 0 8px; font-size: .9rem;}
+/* top bar */
+.brand {font-weight: 900; font-size: 1.6rem; color: var(--navy); letter-spacing: -.5px;}
+.brand span {color: var(--green);}
+.brand small {display: block; font-weight: 500; font-size: .8rem; color: var(--muted); letter-spacing: 0;}
+.topline {border-bottom: 1px solid var(--line); margin: 6px 0 10px 0;}
 
-.brand {font-weight: 800; font-size: 1.35rem; color: #12304F; margin-bottom: 2px;}
-.brand-sub {color: #5B6B7C; font-size: .85rem; margin-bottom: 10px;}
+/* hero */
+.hero {position: relative; text-align: center; padding: 46px 20px 22px 20px; overflow: hidden;}
+.hero .wave {position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0;}
+.hero-in {position: relative; z-index: 1;}
+.hero .kicker {display: inline-block; background: #fff; border: 1px solid var(--line); color: var(--muted);
+               border-radius: 999px; padding: 4px 16px; font-size: .9rem; margin-bottom: 14px;}
+.hero .h {font-size: 3rem; font-weight: 900; line-height: 1.15; color: var(--navy); margin: 0; padding: 0;}
+.hero .h span {color: var(--green);}
+.hero p {font-size: 1.2rem; color: #33475B; max-width: 680px; margin: 16px auto 0 auto; line-height: 1.6;}
+.hero.small {padding: 26px 20px 10px 20px;}
+.hero.small .h {font-size: 2.2rem;}
+.st-key-cta {display: flex; align-items: center; justify-content: center; margin: 8px 0 30px 0;}
+.st-key-cta button {background: var(--amber) !important; color: var(--navy) !important; border: none !important;
+                    border-radius: 999px !important; font-weight: 800 !important; font-size: 1.15rem !important;
+                    padding: .85rem 2.6rem !important; box-shadow: 0 10px 24px rgba(245,184,0,.35);}
+.st-key-cta button:hover {filter: brightness(.96); transform: translateY(-1px);}
 
-.card {background: #fff; border: 1px solid #DCE4EE; border-radius: 16px; padding: 18px 20px;
-       box-shadow: 0 2px 10px rgba(18,48,79,.06); height: 100%;}
-.card.rec {border: 2px solid #1F4E79; box-shadow: 0 6px 18px rgba(31,78,121,.18);}
+/* how it works */
+.section {font-weight: 800; color: var(--navy); font-size: 1.45rem; margin: 26px 0 12px 0; text-align: center;}
+.section span {color: var(--green);}
+.steps {display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 10px;}
+.step {background: #fff; border-radius: 24px; padding: 24px 22px; box-shadow: 0 8px 28px rgba(19,41,75,.07);
+       border: 1px solid var(--line); text-align: center;}
+.step .num {width: 44px; height: 44px; border-radius: 50%; background: #E7F6EE; color: var(--green);
+            font-weight: 900; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; margin: 0 auto 10px auto;}
+.step h3 {font-size: 1.15rem; font-weight: 800; color: var(--navy); margin: 0 0 6px 0; padding: 0;}
+.step p {color: var(--muted); font-size: .95rem; margin: 0; line-height: 1.5;}
+@media (max-width: 800px) {.steps {grid-template-columns: 1fr;} .hero .h {font-size: 2.1rem;}}
+
+/* alternative cards */
+.card {background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 20px 22px;
+       box-shadow: 0 8px 28px rgba(19,41,75,.07); height: 100%;}
+.card.rec {border: 2px solid var(--green); box-shadow: 0 12px 30px rgba(19,163,107,.18);}
 .card .head {display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;}
-.card .name {font-weight: 700; font-size: 1.15rem; color: #12304F;}
-.card .badge {background: #1F4E79; color: #fff; border-radius: 999px; padding: 2px 12px; font-size: .8rem;}
+.card .name {font-weight: 800; font-size: 1.2rem; color: var(--navy);}
+.card .badge {background: var(--green); color: #fff; border-radius: 999px; padding: 2px 12px; font-size: .8rem;}
 .card .badge.bad {background: #B42318;}
-.card .pay {font-size: 1.9rem; font-weight: 800; color: #1B2733; margin: 4px 0 0 0;}
-.card .pay-sub {color: #5B6B7C; font-size: .85rem; margin-bottom: 10px;}
-.card .row {display: flex; justify-content: space-between; border-top: 1px solid #EEF2F7; padding: 7px 0; font-size: .95rem;}
-.card .row .v {font-weight: 600; direction: ltr;}
+.card .pay {font-size: 2rem; font-weight: 900; color: var(--navy); margin: 4px 0 0 0;}
+.card .pay-sub {color: var(--muted); font-size: .85rem; margin-bottom: 10px;}
+.card .row {display: flex; justify-content: space-between; border-top: 1px solid #EEF2EF; padding: 7px 0; font-size: .95rem;}
+.card .row .v {font-weight: 700; direction: ltr;}
 .ok {color: #12805C;} .warn {color: #B54708;} .fail {color: #B42318;}
 
-.section {font-weight: 700; color: #12304F; font-size: 1.1rem; margin: 18px 0 8px 0;}
-.app-footer {margin-top: 40px; padding: 16px 0 4px 0; border-top: 1px solid #DCE4EE; color: #5B6B7C;
-             font-size: .85rem; text-align: center;}
-.app-footer a {color: #1F4E79;}
-div[data-testid="stForm"] {background: #fff; border-radius: 16px; border: 1px solid #DCE4EE; padding: 8px 22px 18px 22px;}
+/* questionnaire */
+.qsection {font-weight: 800; color: var(--navy); font-size: 1.1rem; margin: 18px 0 8px 0;}
+div[data-testid="stForm"] {background: #fff; border-radius: 24px; border: 1px solid var(--line);
+                           padding: 10px 26px 20px 26px; box-shadow: 0 8px 28px rgba(19,41,75,.06);}
+
+.app-footer {margin-top: 48px; padding: 18px 0 6px 0; border-top: 1px solid var(--line); color: var(--muted);
+             font-size: .85rem; text-align: center; line-height: 1.7;}
+.app-footer a {color: var(--green); font-weight: 600;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -88,49 +124,71 @@ def new_conversation() -> None:
 if "messages" not in st.session_state:
     new_conversation()
     st.session_state.mode = CHAT
+    st.session_state.model = MODELS[0]
     st.session_state.new_client = None
     st.session_state.saved_client = None
 
 if st.session_state.get("switch_to"):
     st.session_state.mode = st.session_state.pop("switch_to")
 
-# ---------- sidebar: requirement 6 (model picker) + 1 (new conversation) ----------
-with st.sidebar:
-    st.markdown('<div class="brand">🏠 MixAdvisor</div>'
-                '<div class="brand-sub">כלי עזר ליועצי משכנתאות</div>', unsafe_allow_html=True)
-    st.radio("מסך", [CHAT, INTAKE], key="mode")
-    model = st.selectbox("מודל", MODELS, index=0)
+# ---------- top bar: brand, screens, settings (requirement 6: model picker; 1: new conversation) ----------
+def go(mode: str) -> None:
+    st.session_state.mode = mode
+
+
+top = st.columns([3.2, 1.1, 1.1, 1.1], vertical_alignment="center")
+top[0].markdown('<div class="brand">Mix<span>Advisor</span><small>כלי עזר ליועצי משכנתאות</small></div>',
+                unsafe_allow_html=True)
+top[1].button("💬 ייעוץ", key="nav_chat", on_click=go, args=(CHAT,), use_container_width=True,
+              type="primary" if st.session_state.mode == CHAT else "secondary")
+top[2].button("📝 לקוח חדש", key="nav_intake", on_click=go, args=(INTAKE,), use_container_width=True,
+              type="primary" if st.session_state.mode == INTAKE else "secondary")
+with top[3].popover("⚙️ הגדרות", use_container_width=True):
+    st.selectbox("מודל", MODELS, key="model")
     if st.button("🆕 שיחה חדשה", use_container_width=True):
         new_conversation()
+        st.session_state.mode = CHAT
         st.rerun()
-    st.caption("סימולציה אקדמית: נתונים סינתטיים וכללים מפושטים לפי הוראה 329 של בנק ישראל. "
-               "אינו ייעוץ פיננסי. ההחלטה תמיד של היועץ.")
     st.caption("האפליקציה רצה בשכבה חינמית: אחרי זמן ללא שימוש היא נרדמת, "
                "והטעינה הראשונה עשויה לקחת כדקה.")
+model = st.session_state.model
+st.markdown('<div class="topline"></div>', unsafe_allow_html=True)
 
-HERO = {
-    CHAT: ("יועץ תמהיל משכנתא",
-           "שאלו על לקוח אחד ועל המטרה שלו. הסוכן מנתח את השאלון, בונה 3 חלופות, ממליץ על אחת ומסביר."),
-    INTAKE: ("שאלון ללקוח חדש",
-             "ממלאים את השאלון יחד עם הלקוח. אחרי האישור הסוכן ינתח את התשובות וימליץ על תמהיל."),
-}
-title, subtitle = HERO[st.session_state.mode]
-st.markdown(f'<div class="hero"><h1>{title}</h1><p>{subtitle}</p>'
-            '<span class="pill">3 חלופות</span><span class="pill">פרופיל סיכון</span>'
-            '<span class="pill">כללי הוראה 329</span><span class="pill">ההחלטה של היועץ</span></div>',
-            unsafe_allow_html=True)
+WAVE = ('<svg class="wave" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">'
+        '<path d="M0,230 C160,90 300,70 430,170 C560,270 700,280 840,150 C960,40 1080,60 1200,110" '
+        'fill="none" stroke="#13A36B" stroke-width="2" opacity=".35"/>'
+        '<circle cx="330" cy="98" r="7" fill="#F5B800"/><circle cx="905" cy="88" r="7" fill="#F5B800"/></svg>')
+
+
+def hero(kicker: str, dark: str, accent: str, text: str, small: bool = False) -> None:
+    st.markdown(f'<div class="hero{" small" if small else ""}">{WAVE}<div class="hero-in">'
+                f'<div class="kicker">{kicker}</div><div class="h">{dark}<br><span>{accent}</span></div>'
+                f'<p>{text}</p></div></div>', unsafe_allow_html=True)
+
+
+STEPS = [("1", "שאלון", "ממלאים עם הלקוח הכנסה, משפחה, הנכס, מטרות ותוכניות בטקסט חופשי."),
+         ("2", "ניתוח", "הסוכן קורא את השאלון, כולל התוכניות, ומחשב פרופיל סיכון וצפי הכנסה."),
+         ("3", "3 חלופות והמלצה", "שמרנית, מאוזנת וגמישה, בדיקה מול כללי בנק ישראל, והמלצה מנומקת. ההחלטה שלכם.")]
+
+
+def how_it_works() -> None:
+    cards = "".join(f'<div class="step"><div class="num">{n}</div><h3>{t}</h3><p>{d}</p></div>' for n, t, d in STEPS)
+    st.markdown(f'<div class="section">איך זה <span>עובד?</span></div><div class="steps">{cards}</div>',
+                unsafe_allow_html=True)
 
 
 # ---------- questionnaire for a new client ----------
 def intake_page() -> None:
+    hero("שאלון ללקוח חדש", "ממלאים יחד עם הלקוח,", "והסוכן עושה את השאר.",
+         "אחרי האישור הסוכן מנתח את התשובות, כולל התוכניות שהלקוח כתב, וממליץ על תמהיל.", small=True)
     with st.form("intake"):
-        st.markdown('<div class="section">👤 פרטים אישיים</div>', unsafe_allow_html=True)
+        st.markdown('<div class="qsection">👤 פרטים אישיים</div>', unsafe_allow_html=True)
         c1, c2, c3 = st.columns(3)
         age = c1.number_input("גיל", 18, 80, 32)
         earners = c2.selectbox("מספר מפרנסים", [1, 2], index=1)
         children = c3.number_input("מספר ילדים", 0, 15, 0)
 
-        st.markdown('<div class="section">💼 תעסוקה והכנסה</div>', unsafe_allow_html=True)
+        st.markdown('<div class="qsection">💼 תעסוקה והכנסה</div>', unsafe_allow_html=True)
         c1, c2 = st.columns(2)
         occ_label = c1.selectbox("עיסוק או תחום לימוד", list(OCCUPATIONS) + ["אחר"])
         occ_other = c2.text_input("אם אחר, מה העיסוק?")
@@ -141,13 +199,13 @@ def intake_page() -> None:
         outlook = st.radio("איך ההכנסה תשתנה ב-5 השנים הקרובות?", list(OUTLOOK_HE),
                            format_func=OUTLOOK_HE.get, horizontal=True, index=1)
 
-        st.markdown('<div class="section">🏡 הנכס והמימון</div>', unsafe_allow_html=True)
+        st.markdown('<div class="qsection">🏡 הנכס והמימון</div>', unsafe_allow_html=True)
         c1, c2, c3 = st.columns(3)
         price = c1.number_input("מחיר הדירה (₪)", 100_000, 30_000_000, 1_800_000, step=50_000)
         equity = c2.number_input("הון עצמי (₪)", 0, 30_000_000, 600_000, step=10_000)
         dwelling = c3.selectbox("סוג הדירה", list(DWELLING_HE), format_func=DWELLING_HE.get)
 
-        st.markdown('<div class="section">🎯 מטרות והעדפות</div>', unsafe_allow_html=True)
+        st.markdown('<div class="qsection">🎯 מטרות והעדפות</div>', unsafe_allow_html=True)
         c1, c2, c3 = st.columns(3)
         years = c1.number_input("תקופה רצויה (שנים)", 1, 30, 25)
         max_payment = c2.number_input("החזר חודשי מקסימלי (₪, 0 = ללא)", 0, 200_000, 0, step=100)
@@ -290,13 +348,19 @@ def render_message(m: dict) -> None:
 
 
 def chat_page() -> None:
+    if not st.session_state.messages and not st.session_state.queued:
+        hero("כלי עזר ליועצי משכנתאות", "תמהיל משכנתא מותאם ללקוח,", "בדקות ולא בשעות.",
+             "שאלון אחד, 3 חלופות שנבדקות מול כללי בנק ישראל והמלצה מנומקת. ההחלטה נשארת אצל היועץ.")
+        with st.container(key="cta"):
+            st.button("התחילו שאלון ללקוח חדש ←", on_click=go, args=(INTAKE,))
+        how_it_works()
     for m in st.session_state.messages:
         render_message(m)
 
     # Requirement 2: example questions.
     clicked = None
     if not st.session_state.messages and not st.session_state.queued:
-        st.markdown('<div class="section">שאלות לדוגמה</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section">או שאלו על <span>לקוח קיים</span></div>', unsafe_allow_html=True)
         cols = st.columns(2)
         for i, q in enumerate(EXAMPLES):
             if cols[i % 2].button(q, key=f"ex{i}", use_container_width=True):
@@ -346,7 +410,8 @@ if st.session_state.mode == INTAKE:
 else:
     chat_page()
 
-st.markdown('<div class="app-footer">סימולציה אקדמית · נתונים סינתטיים · אינו ייעוץ פיננסי · '
+st.markdown('<div class="app-footer">סימולציה אקדמית: נתונים סינתטיים וכללים מפושטים לפי הוראה 329 של בנק ישראל. '
+            'אינו ייעוץ פיננסי. ההחלטה תמיד של היועץ.<br>'
             'פרויקט בקורס מודלי שפה וסוכנים ממוחשבים, אוניברסיטת אריאל · '
             '<a href="https://github.com/Eli39603/mortgage-agent" target="_blank">קוד ב-GitHub</a></div>',
             unsafe_allow_html=True)
