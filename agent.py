@@ -9,13 +9,14 @@
 
 import json
 import os
+from pathlib import Path
 
 import openai
 from dotenv import load_dotenv
 
 import tools
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 BASE_URL = os.getenv("BASE_URL", "https://openrouter.ai/api/v1")
 DEFAULT_MODEL = os.getenv("MODEL", "")
@@ -41,11 +42,16 @@ client's goal, and explain the trade-offs. The advisor decides, not you.
 - If the data cannot answer the question (e.g. future interest rates), say so.
 - Call save_proposal only when the advisor explicitly asks to save a chosen alternative.
 - Never compare different clients.
+- Every claim in the explanation must point to a field in the tool result
+  (e.g. cpi_share, variable_share, prepay_fee_estimate, pti_after_shock, total_interest).
+  Do not describe a property of an alternative that the tool result does not show.
 
 ## Format
-Answer in Hebrew. Start with one recommendation line, then a markdown table:
-alternative | monthly payment | payment now | in 5 years | rate rise | total cost,
-marks as ✔ / ⚠ / ✘ (ok / warn / fail). End with 2-3 short sentences on the trade-offs.
+Answer in Hebrew only, including table headers. Use the alternatives' `label_he`.
+Start with one line: "המלצה: <label_he>". Then a markdown table with the headers:
+חלופה | החזר חודשי (₪) | עומס החזר היום | בעוד 5 שנים | עמידות לעליית ריבית | עלות כוללת
+Marks: ✔ = ok, ⚠ = warn, ✘ = fail. End with 2-3 short sentences on the trade-offs,
+quoting the numbers they rely on.
 """
 
 TOOL_SCHEMAS = [
