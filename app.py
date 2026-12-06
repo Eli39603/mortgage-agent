@@ -24,6 +24,7 @@ EXAMPLES = [
     "לקוח 144 כתב בשאלון על שינוי בעבודה. איזה תמהיל מתאים לו?",
     "לקוחה 117 לא רוצה החזר חודשי מעל 5,500 ₪. איזה תמהיל מתאים לה?",
     "מה יקרה לחלופות של לקוח 104 אם הריבית תעלה ב-3%?",
+    "לקוח 145 רוצה לסיים את המשכנתא תוך 20 שנה. אילו מסלולים כדאי?",
 ]
 MARKS = {"ok": "✔", "warn": "⚠", "fail": "✘", None: ""}
 ALT_LABEL = tools.ALT_LABELS_HE
@@ -54,6 +55,7 @@ html, body, .stApp, .stApp p, .stApp div, .stApp li, .stApp label, .stApp button
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] {display: none !important;}
 header[data-testid="stHeader"] {background: transparent;}
 .block-container {padding-top: 3.2rem; max-width: 1120px;}
+[data-testid="stBottomBlockContainer"] {max-width: 1120px; margin: 0 auto; padding-left: 5rem; padding-right: 5rem;}
 .stButton button, [data-testid="stPopover"] button {border-radius: 14px; font-weight: 600;}
 
 /* top bar */
@@ -61,6 +63,14 @@ header[data-testid="stHeader"] {background: transparent;}
 .brand span {color: var(--green);}
 .brand small {display: block; font-weight: 500; font-size: .8rem; color: var(--muted); letter-spacing: 0;}
 .topline {border-bottom: 1px solid var(--line); margin: 6px 0 10px 0;}
+
+/* navigation links */
+.st-key-nav_chat, .st-key-nav_intake, .st-key-nav_settings {display: flex; align-items: center; justify-content: center;}
+.st-key-nav_chat button, .st-key-nav_intake button, .st-key-nav_settings button {
+    background: transparent !important; border: none !important; box-shadow: none !important;
+    border-bottom: 2px solid transparent !important; border-radius: 0 !important; color: var(--navy) !important;
+    font-weight: 600 !important; font-size: 1rem !important; padding: 6px 2px !important; min-height: 0 !important;}
+.st-key-nav_chat button:hover, .st-key-nav_intake button:hover, .st-key-nav_settings button:hover {color: var(--green) !important;}
 
 /* hero */
 .hero {position: relative; text-align: center; padding: 46px 20px 22px 20px; overflow: hidden;}
@@ -138,14 +148,16 @@ def go(mode: str) -> None:
     st.session_state.mode = mode
 
 
-top = st.columns([3.2, 1.1, 1.1, 1.1], vertical_alignment="center")
-top[0].markdown('<div class="brand">Mix<span>Advisor</span><small>כלי עזר ליועצי משכנתאות</small></div>',
+# Site-style navigation: plain text links, the current screen in green with an underline.
+active = "nav_chat" if st.session_state.mode == CHAT else "nav_intake"
+top = st.columns([5.6, 1, 1, 1], vertical_alignment="center")
+top[0].markdown(f"<style>.st-key-{active} button {{color: var(--green) !important; "
+                f"border-bottom: 2px solid var(--green) !important;}}</style>"
+                '<div class="brand">Mix<span>Advisor</span><small>כלי עזר ליועצי משכנתאות</small></div>',
                 unsafe_allow_html=True)
-top[1].button("💬 ייעוץ", key="nav_chat", on_click=go, args=(CHAT,), use_container_width=True,
-              type="primary" if st.session_state.mode == CHAT else "secondary")
-top[2].button("📝 לקוח חדש", key="nav_intake", on_click=go, args=(INTAKE,), use_container_width=True,
-              type="primary" if st.session_state.mode == INTAKE else "secondary")
-with top[3].popover("⚙️ הגדרות", use_container_width=True):
+top[1].button("דף הבית", key="nav_chat", on_click=go, args=(CHAT,), type="tertiary")
+top[2].button("לקוח חדש", key="nav_intake", on_click=go, args=(INTAKE,), type="tertiary")
+with top[3].container(key="nav_settings"), st.popover("הגדרות"):
     st.selectbox("מודל", MODELS, key="model")
     if st.button("🆕 שיחה חדשה", use_container_width=True):
         new_conversation()
@@ -351,7 +363,7 @@ def render_message(m: dict) -> None:
 
 def chat_page() -> None:
     if not st.session_state.messages and not st.session_state.queued:
-        hero("כלי עזר ליועצי משכנתאות", "תמהיל משכנתא מותאם ללקוח,", "בדקות ולא בשעות.",
+        hero("3 חלופות · פרופיל סיכון · כללי בנק ישראל", "תמהיל משכנתא מותאם ללקוח,", "בדקות ולא בשעות.",
              "שאלון אחד, 3 חלופות שנבדקות מול כללי בנק ישראל והמלצה מנומקת. ההחלטה נשארת אצל היועץ.")
         with st.container(key="cta"):
             st.button("התחילו שאלון ללקוח חדש ←", on_click=go, args=(INTAKE,))
