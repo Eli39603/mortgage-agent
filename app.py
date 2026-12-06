@@ -10,6 +10,8 @@ import pandas as pd
 import streamlit as st
 
 import agent
+import intake
+import tools
 
 MODELS = [
     "nvidia/nemotron-3.5-super-vl:free",
@@ -17,21 +19,28 @@ MODELS = [
     "baidu/ernie-5.5-flash-preview:free",
 ]
 EXAMPLES = [
-    "לקוח 104 רוצה לסיים את המשכנתא תוך 18 שנה. אילו מסלולים כדאי לו?",
+    "נתח את לקוח 104 והמלץ על תמהיל.",
+    "נתח את לקוח 143. יש משהו בתוכניות שלו שמשנה את ההמלצה?",
+    "לקוח 144 כתב בשאלון על שינוי בעבודה. איזה תמהיל מתאים לו?",
     "לקוחה 117 לא רוצה החזר חודשי מעל 5,500 ₪. איזה תמהיל מתאים לה?",
-    "לקוח 104 מצפה לסכום גדול בעוד 5 שנים ורוצה לפרוע אז חלק מהמשכנתא. אילו מסלולים מאפשרים זאת בלי עמלה גבוהה?",
-    "לקוחה 117 חוששת מאינפלציה. איזה תמהיל יקטין את החשיפה שלה למדד?",
-    "מה יקרה לחלופה המומלצת של לקוח 104 אם הריבית תעלה ב-3%?",
+    "מה יקרה לחלופות של לקוח 104 אם הריבית תעלה ב-3%?",
 ]
 MARKS = {"ok": "✔", "warn": "⚠", "fail": "✘", None: ""}
-ALT_LABEL = {"conservative": "שמרנית", "balanced": "מאוזנת", "flexible": "גמישה"}
+ALT_LABEL = tools.ALT_LABELS_HE
+CHAT, INTAKE = "💬 ייעוץ", "📝 לקוח חדש"
+
+OCCUPATIONS = {row["label_he"]: occ for occ, row in tools._growth().items()}
+OUTLOOK_HE = {"down": "ירידה", "stable": "יציבה", "moderate_up": "עלייה מתונה", "strong_up": "עלייה חדה"}
+TOLERANCE_HE = {"low": "מפריעות מאוד", "medium": "מפריעות קצת", "high": "לא מפריעות"}
+EMPLOYMENT_HE = {"salaried": "שכיר/ה", "self_employed": "עצמאי/ת"}
+DWELLING_HE = {"sole": "דירה יחידה", "replacement": "דירה חלופית (משפרי דיור)", "investment": "דירה להשקעה"}
 
 st.set_page_config(page_title="יועץ תמהיל משכנתא", page_icon="🏠", layout="wide")
 
 # Requirement 8: Hebrew, right-to-left.
 st.markdown("""
 <style>
-.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, [data-testid="stSidebar"] {direction: rtl; text-align: right;}
+.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stSidebar"] {direction: rtl; text-align: right;}
 [data-testid="stTable"], [data-testid="stDataFrame"], [data-testid="stVegaLiteChart"], pre, code {direction: ltr;}
 </style>
 """, unsafe_allow_html=True)
@@ -40,14 +49,22 @@ st.markdown("""
 def new_conversation() -> None:
     st.session_state.messages = []
     st.session_state.pending = None
+    st.session_state.queued = None
 
 
 if "messages" not in st.session_state:
     new_conversation()
+    st.session_state.mode = CHAT
+    st.session_state.new_client = None
+    st.session_state.saved_client = None
+
+if st.session_state.get("switch_to"):
+    st.session_state.mode = st.session_state.pop("switch_to")
 
 # ---------- sidebar: requirement 6 (model picker) + 1 (new conversation) ----------
 with st.sidebar:
     st.header("הגדרות")
+    st.radio("מסך", [CHAT, INTAKE], key="mode")
     model = st.selectbox("מודל", MODELS, index=0)
     if st.button("🆕 שיחה חדשה", use_container_width=True):
         new_conversation()
@@ -58,7 +75,87 @@ with st.sidebar:
                "והטעינה הראשונה עשויה לקחת כדקה.")
 
 st.title("🏠 יועץ תמהיל משכנתא")
-st.write("שאלו על לקוח אחד ועל המטרה שלו. הסוכן יציע 3 חלופות, ימליץ על אחת ויסביר. ההחלטה שלכם.")
+
+
+# ---------- questionnaire for a new client ----------
+def intake_page() -> None:
+    st.write("ממלאים את השאלון יחד עם הלקוח. אחרי האישור הסוכן ינתח את התשובות וימליץ על תמהיל.")
+    with st.form("intake"):
+        st.subheader("פרטים אישיים")
+        c1, c2, c3 = st.columns(3)
+        age = c1.number_input("גיל", 18, 80, 32)
+        earners = c2.selectbox("מספר מפרנסים", [1, 2], index=1)
+        children = c3.number_input("מספר ילדים", 0, 15, 0)
+
+        st.subheader("תעסוקה והכנסה")
+        c1, c2 = st.columns(2)
+        occ_label = c1.selectbox("עיסוק או תחום לימוד", list(OCCUPATIONS) + ["אחר"])
+        occ_other = c2.text_input("אם אחר, מה העיסוק?")
+        c1, c2, c3 = st.columns(3)
+        employment = c1.selectbox("סוג העסקה", list(EMPLOYMENT_HE), format_func=EMPLOYMENT_HE.get)
+        seniority = c2.number_input("ותק בעבודה הנוכחית (שנים)", 0, 50, 3)
+        income = c3.number_input("הכנסה נטו של משק הבית (₪ לחודש)", 1000, 300_000, 18000, step=500)
+        outlook = st.radio("איך ההכנסה תשתנה ב-5 השנים הקרובות?", list(OUTLOOK_HE),
+                           format_func=OUTLOOK_HE.get, horizontal=True, index=1)
+
+        st.subheader("העסקה")
+        c1, c2, c3 = st.columns(3)
+        price = c1.number_input("מחיר הדירה (₪)", 100_000, 30_000_000, 1_800_000, step=50_000)
+        equity = c2.number_input("הון עצמי (₪)", 0, 30_000_000, 600_000, step=10_000)
+        dwelling = c3.selectbox("סוג הדירה", list(DWELLING_HE), format_func=DWELLING_HE.get)
+
+        st.subheader("העדפות")
+        c1, c2, c3 = st.columns(3)
+        years = c1.number_input("תקופה רצויה (שנים)", 1, 30, 25)
+        max_payment = c2.number_input("החזר חודשי מקסימלי (₪, 0 = ללא)", 0, 200_000, 0, step=100)
+        early = c3.number_input("פירעון מוקדם צפוי בעוד (שנים, 0 = ללא)", 0, 30, 0)
+        tolerance = st.radio("כמה מפריעות לך תנודות בהחזר החודשי?", list(TOLERANCE_HE),
+                             format_func=TOLERANCE_HE.get, horizontal=True, index=1)
+        low_cpi = st.checkbox("חשש מאינפלציה (הצמדה למדד)")
+        plans = st.text_area("ספר/י בקצרה על התוכניות שלך ל-5 השנים הקרובות", max_chars=500)
+        submitted = st.form_submit_button("המשך לאישור", use_container_width=True)
+
+    if submitted:
+        answers = dict(
+            age=int(age), earners=int(earners), children=int(children),
+            occupation=(occ_other.strip() if occ_label == "אחר" else OCCUPATIONS[occ_label]),
+            employment_type=employment, seniority_years=int(seniority), net_income=int(income),
+            income_outlook=outlook, property_price=int(price), equity=int(equity),
+            dwelling_type=dwelling, goal_years=int(years),
+            goal_max_payment=int(max_payment) or None, goal_early_repay_year=int(early) or None,
+            volatility_tolerance=tolerance, goal_low_cpi=bool(low_cpi), plans_text=plans)
+        problems = intake.validate(answers)
+        if problems:
+            st.error("יש לתקן: " + " · ".join(problems))
+        else:
+            st.session_state.new_client = answers
+
+    # Requirement 5: confirm before writing.
+    answers = st.session_state.new_client
+    if answers:
+        st.info(f'לשמור לקוח חדש: גיל {answers["age"]}, הכנסה {answers["net_income"]:,} ₪, '
+                f'הלוואה {answers["property_price"] - answers["equity"]:,} ₪?')
+        c1, c2 = st.columns(2)
+        if c1.button("✅ אשר ושמור", use_container_width=True):
+            r = intake.add_client(answers)
+            st.session_state.new_client = None
+            st.session_state.saved_client = r.get("client_id")
+            if "error" in r:
+                st.error(r["error"])
+            st.rerun()
+        if c2.button("❌ בטל", use_container_width=True):
+            st.session_state.new_client = None
+            st.rerun()
+
+    cid = st.session_state.saved_client
+    if cid:
+        st.success(f"הלקוח נשמר עם מספר {cid}.")
+        if st.button(f"🔍 נתח את לקוח {cid} עכשיו", use_container_width=True):
+            new_conversation()
+            st.session_state.queued = f"נתח את לקוח {cid} והמלץ על תמהיל."
+            st.session_state.saved_client = None
+            st.session_state.switch_to = CHAT   # applied before the radio widget is created
+            st.rerun()
 
 
 # ---------- rendering helpers: requirement 3 (tool expander) + 4 (tables/charts) ----------
@@ -76,6 +173,14 @@ def render_mix(result: dict) -> None:
         "תקינה": "✔" if a["valid"] else "✘",
     } for a in alts]
     st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+
+    rp = result.get("risk_profile")
+    if rp:
+        st.caption(f'פרופיל סיכון: {rp["score"]} נקודות → מועדפת: {ALT_LABEL[rp["preferred"]]}'
+                   + (" (הוזזה לכיוון גמישה בגלל פירעון מוקדם)" if rp["early_repay_shift"] else ""))
+        st.dataframe(pd.DataFrame([{"גורם": f["label_he"], "נקודות": f["points"]} for f in rp["factors"]]),
+                     hide_index=True)
+
     # Payment-to-income by year, with the 40% warning and 50% cap lines.
     data = pd.DataFrame([{"שנה": p["year"], "עומס החזר": p["pti"], "חלופה": ALT_LABEL[a["name"]]}
                          for a in alts for p in a.get("pti_by_year", [])])
@@ -114,50 +219,60 @@ def render_message(m: dict) -> None:
             st.markdown(m["content"])
 
 
-for m in st.session_state.messages:
-    render_message(m)
+def chat_page() -> None:
+    st.write("שאלו על לקוח אחד ועל המטרה שלו. הסוכן ינתח את השאלון, יציע 3 חלופות, ימליץ על אחת ויסביר. "
+             "ההחלטה שלכם.")
+    for m in st.session_state.messages:
+        render_message(m)
 
-# ---------- requirement 2: example questions ----------
-clicked = None
-if not st.session_state.messages:
-    st.write("שאלות לדוגמה:")
-    for i, q in enumerate(EXAMPLES):
-        if st.button(q, key=f"ex{i}", use_container_width=True):
-            clicked = q
+    # Requirement 2: example questions.
+    clicked = None
+    if not st.session_state.messages and not st.session_state.queued:
+        st.write("שאלות לדוגמה:")
+        for i, q in enumerate(EXAMPLES):
+            if st.button(q, key=f"ex{i}", use_container_width=True):
+                clicked = q
 
-# ---------- requirement 5: confirm before write ----------
-pending = st.session_state.pending
-if pending:
-    a = pending["args"]
-    st.info(f'לשמור עבור לקוח {a.get("client_id")} את החלופה '
-            f'"{ALT_LABEL.get(a.get("alternative"), a.get("alternative"))}" '
-            f'עם ההערה: "{a.get("advisor_note", "")}"?')
-    c1, c2 = st.columns(2)
-    if c1.button("✅ אשר", use_container_width=True):
-        saved = agent.execute_pending(pending)
-        text = ("ההצעה נשמרה." if saved.get("saved")
-                else f'השמירה נכשלה: {saved.get("error", "שגיאה לא ידועה")}')
-        st.session_state.messages.append({"role": "assistant", "content": text,
-                                          "steps": [{"tool": pending["tool"], "args": a, "result": saved}]})
-        st.session_state.pending = None
+    # Requirement 5: confirm before write.
+    pending = st.session_state.pending
+    if pending:
+        a = pending["args"]
+        st.info(f'לשמור עבור לקוח {a.get("client_id")} את החלופה '
+                f'"{ALT_LABEL.get(a.get("alternative"), a.get("alternative"))}" '
+                f'עם ההערה: "{a.get("advisor_note", "")}"?')
+        c1, c2 = st.columns(2)
+        if c1.button("✅ אשר", use_container_width=True):
+            saved = agent.execute_pending(pending)
+            text = ("ההצעה נשמרה." if saved.get("saved")
+                    else f'השמירה נכשלה: {saved.get("error", "שגיאה לא ידועה")}')
+            st.session_state.messages.append({"role": "assistant", "content": text,
+                                              "steps": [{"tool": pending["tool"], "args": a, "result": saved}]})
+            st.session_state.pending = None
+            st.rerun()
+        if c2.button("❌ בטל", use_container_width=True):
+            st.session_state.messages.append({"role": "assistant", "content": "השמירה בוטלה. לא נשמר דבר."})
+            st.session_state.pending = None
+            st.rerun()
+
+    # Requirements 1 + 7: chat, spinner, friendly errors.
+    question = st.chat_input("שאלה על לקוח...") or clicked or st.session_state.queued
+    if question:
+        st.session_state.queued = None
+        st.session_state.messages.append({"role": "user", "content": question})
+        history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
+        with st.spinner("הסוכן מנתח..."):
+            try:
+                r = agent.run_agent(history, model=model)
+            except Exception:  # never show a traceback
+                r = {"answer": "אירעה תקלה לא צפויה. נסו שוב או בחרו מודל אחר.", "steps": [],
+                     "error": "unexpected", "pending_action": None}
+        st.session_state.messages.append({"role": "assistant", "content": r["answer"],
+                                          "steps": r["steps"], "error": r["error"]})
+        st.session_state.pending = r["pending_action"]
         st.rerun()
-    if c2.button("❌ בטל", use_container_width=True):
-        st.session_state.messages.append({"role": "assistant", "content": "השמירה בוטלה. לא נשמר דבר."})
-        st.session_state.pending = None
-        st.rerun()
 
-# ---------- requirement 1 + 7: chat, spinner, friendly errors ----------
-question = st.chat_input("שאלה על לקוח...") or clicked
-if question:
-    st.session_state.messages.append({"role": "user", "content": question})
-    history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
-    with st.spinner("הסוכן עובד על זה..."):
-        try:
-            r = agent.run_agent(history, model=model)
-        except Exception:  # never show a traceback
-            r = {"answer": "אירעה תקלה לא צפויה. נסו שוב או בחרו מודל אחר.", "steps": [],
-                 "error": "unexpected", "pending_action": None}
-    st.session_state.messages.append({"role": "assistant", "content": r["answer"],
-                                      "steps": r["steps"], "error": r["error"]})
-    st.session_state.pending = r["pending_action"]
-    st.rerun()
+
+if st.session_state.mode == INTAKE:
+    intake_page()
+else:
+    chat_page()

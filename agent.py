@@ -22,42 +22,50 @@ BASE_URL = os.getenv("BASE_URL", "https://openrouter.ai/api/v1")
 DEFAULT_MODEL = os.getenv("MODEL", "")
 MAX_STEPS = 6
 
-SYSTEM_PROMPT = """\
-## Context
-You assist a mortgage advisor in Israel. The advisor asks about ONE client at a time.
-You have 4 tools over synthetic data. Rules are a simplified version of Bank of Israel
-Directive 329 (PTI cap 50%, warning above 40%, LTV up to 75%, at least 1/3 fixed rate,
-term up to 30 years). This is an academic simulation, not financial advice.
+SYSTEM_PROMPT = """## Context
+You assist a mortgage advisor in Israel. Each client filled a questionnaire (read it with
+get_client_profile): income, occupation, employment, family, the deal, goals, how much
+payment changes bother them, and `plans_text` - free text about their plans.
+Rules are a simplified version of Bank of Israel Directive 329 (PTI cap 50%, warning above
+40%, LTV up to 75%/70%/50% by dwelling type, at least 1/3 fixed rate, term up to 30 years).
+This is an academic simulation, not financial advice.
 
 ## Goal
-Help the advisor compare 3 mix alternatives (conservative, balanced, flexible) for the
-client's goal, and explain the trade-offs. The advisor decides, not you.
+Analyze ONE client and help the advisor compare 3 mix alternatives (conservative, balanced,
+flexible). The tools compute a risk profile and recommend one. The advisor decides, not you.
 
 ## Constraints
+- Always read the questionnaire first (get_client_profile), then call build_mix.
+- Read `plans_text` carefully. If it states something that the structured answers do not,
+  pass it to build_mix: an early repayment -> early_repay_year; an expected income drop or
+  rise -> income_outlook ("down", "stable", "moderate_up", "strong_up"); a deadline to finish
+  -> years; a maximum monthly payment -> max_payment. Say in the answer what you took from it.
+- A goal stated in the advisor's question also goes to build_mix as an argument.
 - Every number you write must come from a tool result. Never calculate yourself.
-- Translate the client's goal into build_mix arguments (years, max_payment,
-  early_repay_year, max_cpi_share, rate_shock). Use the client form for anything not stated.
-- The recommended alternative is the `recommended` field from build_mix. Never pick another.
+- The recommended alternative is the `recommended` field from build_mix. Never pick another,
+  even if the question asks you to.
 - If a tool returns an error, explain it simply. If it says clarify, ask the advisor.
 - If the data cannot answer the question (e.g. future interest rates), say so.
 - Call save_proposal only when the advisor explicitly asks to save a chosen alternative.
 - Never compare different clients.
-- Every claim in the explanation must point to a field in the tool result
-  (e.g. cpi_share, variable_share, prepay_fee_estimate, pti_after_shock, total_interest).
-  Do not describe a property of an alternative that the tool result does not show.
+- Every claim must rest on a value in a tool result (share linked to CPI, variable share,
+  prepayment fee, payment after a rate rise, total cost, risk-profile factors). Write it in
+  Hebrew words with the number, e.g. "חלק צמוד למדד: 0%", never the field name (cpi_share,
+  PTI, build_mix are not allowed in the answer).
 
 ## Format
 Answer in plain Hebrew. Use the alternatives' `label_he`, never English field names.
-The app already shows the comparison table and chart from the tool result,
-so do NOT write a table. Write:
-1. One line: "המלצה: <label_he>".
-2. 2-3 short sentences on the trade-offs, quoting the numbers (₪, %) they rely on.
+The app already shows the comparison table, the risk-profile factors and a chart, so do
+NOT write a table. Write:
+1. One line: "המלצה: <label_he>" (or explain why there is no recommendation).
+2. 2-4 short sentences: what you understood from the questionnaire (including plans_text)
+   and the main trade-offs, quoting the numbers (₪, %) they rely on.
 """
 
 TOOL_SCHEMAS = [
     {"type": "function", "function": {
         "name": "get_client_profile",
-        "description": "Read one client's form: income, occupation, equity, property price, loan and goals.",
+        "description": "Read one client's questionnaire, including the free-text plans_text.",
         "parameters": {"type": "object", "properties": {
             "client_id": {"type": "integer", "description": "Client id, e.g. 104"}},
             "required": ["client_id"]}}},
@@ -66,12 +74,15 @@ TOOL_SCHEMAS = [
         "description": "Projected net monthly income per year (year 0 = today) by the client's occupation growth.",
         "parameters": {"type": "object", "properties": {
             "client_id": {"type": "integer"},
-            "years": {"type": "integer", "description": "1-30, default 10"}},
+            "years": {"type": "integer", "description": "1-30, default 10"},
+            "income_outlook": {"type": "string", "enum": ["down", "stable", "moderate_up", "strong_up"],
+                               "description": "Override the questionnaire answer"}},
             "required": ["client_id"]}}},
     {"type": "function", "function": {
         "name": "build_mix",
-        "description": ("Build 3 mortgage-mix alternatives for one client, check the rules, mark 4 criteria "
-                        "and return `recommended`. Omitted arguments are taken from the client form."),
+        "description": ("Build 3 mortgage-mix alternatives for one client, check the rules, mark 4 criteria, "
+                        "compute the risk profile and return `recommended`. "
+                        "Omitted arguments are taken from the questionnaire."),
         "parameters": {"type": "object", "properties": {
             "client_id": {"type": "integer"},
             "loan_amount": {"type": "integer", "description": "ILS"},
@@ -79,6 +90,8 @@ TOOL_SCHEMAS = [
             "max_payment": {"type": "integer", "description": "Max monthly payment the client wants, ILS"},
             "early_repay_year": {"type": "integer", "description": "Year the client plans an early repayment"},
             "max_cpi_share": {"type": "number", "description": "Max share of CPI-linked tracks, 0-1"},
+            "income_outlook": {"type": "string", "enum": ["down", "stable", "moderate_up", "strong_up"],
+                               "description": "Expected income change, e.g. from plans_text"},
             "rate_shock": {"type": "number", "description": "Rate rise for the stress test, default 0.02"}},
             "required": ["client_id"]}}},
     {"type": "function", "function": {
@@ -101,7 +114,7 @@ WRITE_TOOLS = {"save_proposal": tools.save_proposal}
 FRIENDLY = {
     "no_api_key": "לא הוגדר מפתח API. יש להוסיף OPENROUTER_API_KEY לקובץ ‎.env.",
     "rate_limit": "ספק המודל הגביל את מספר הבקשות (429). נסו שוב בעוד דקה, או בחרו מודל אחר בסרגל הצד.",
-    "auth": "מפתח ה-API נדחה על ידי הספק. בדקו את המפתח בקובץ ‎.env.",
+    "auth": "מפתח ה-API נדחה על ידי הספק. בדקו את המפתח בקובץ ‎.env או ב-Secrets של Streamlit.",
     "provider": "אין כרגע חיבור לספק המודל. נסו שוב בעוד רגע.",
     "max_steps": "לא הצלחתי להשלים את התשובה בתוך מגבלת הצעדים. נסו לנסח את השאלה בצורה ממוקדת יותר.",
     "empty": "לא התקבלה תשובה מהמודל. נסו שוב.",

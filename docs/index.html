@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mortgage Mix Advisor Agent</title>
+  <meta name="description" content="An AI agent that helps a mortgage advisor analyze a client questionnaire and compare mortgage-mix alternatives.">
+  <style>
+    :root { --ink:#1d2433; --muted:#5b6475; --line:#e3e6ec; --accent:#2457c5; --bg:#fafbfc; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI",system-ui,-apple-system,sans-serif; color:var(--ink); background:#fff; line-height:1.6; }
+    header { text-align:center; padding:56px 20px 28px; background:var(--bg); border-bottom:1px solid var(--line); }
+    h1 { font-size:2.3rem; margin:0 0 8px; }
+    .subtitle { color:var(--muted); font-size:1.1rem; margin:0 0 14px; }
+    .authors { margin:6px 0; }
+    .affil { color:var(--muted); font-size:.95rem; }
+    .links { margin-top:22px; display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+    .links a { background:var(--ink); color:#fff; text-decoration:none; padding:9px 18px; border-radius:999px; font-size:.95rem; }
+    .links a.todo { background:#9aa3b2; }
+    main { max-width:880px; margin:0 auto; padding:24px 20px 60px; }
+    section { margin:36px 0; }
+    h2 { font-size:1.45rem; border-bottom:1px solid var(--line); padding-bottom:6px; }
+    .video { position:relative; padding-top:56.25%; background:#eef0f4; border-radius:10px; overflow:hidden; }
+    .video iframe, .video .placeholder { position:absolute; inset:0; width:100%; height:100%; border:0; }
+    .placeholder { display:flex; align-items:center; justify-content:center; color:var(--muted); }
+    table { border-collapse:collapse; width:100%; font-size:.95rem; }
+    th, td { border:1px solid var(--line); padding:7px 10px; text-align:left; }
+    th { background:var(--bg); }
+    img { max-width:100%; }
+    pre { background:var(--bg); border:1px solid var(--line); padding:12px; overflow-x:auto; font-size:.85rem; }
+    .note { color:var(--muted); font-size:.9rem; }
+    footer { text-align:center; color:var(--muted); font-size:.85rem; padding:24px; border-top:1px solid var(--line); }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Mortgage Mix Advisor Agent</h1>
+  <p class="subtitle">From a client questionnaire to three mortgage-mix alternatives — the agent recommends, the advisor decides.</p>
+  <p class="authors"><!-- TODO: team member names --> Team members</p>
+  <p class="affil">Language Models and Computerized Agents · Ariel University · 2026-2027</p>
+  <div class="links">
+    <a href="report.pdf">📄 Report (PDF)</a>
+    <a href="https://github.com/Eli39603/mortgage-agent">💻 Code</a>
+    <a href="https://mortgage-mix-advisor.streamlit.app">▶ Live demo</a>
+    <a class="todo" href="#video">🎬 Video</a>
+    <a href="index.he.html">עברית</a>
+  </div>
+</header>
+
+<main>
+  <section id="abstract">
+    <h2>Abstract</h2>
+    <p>Building a mortgage mix starts with understanding the client: a computer-science student
+    with a low income today and a steep income curve needs a different mix than a client with a
+    flat income who is bothered by every change in the monthly payment. Our agent lets a mortgage
+    advisor fill a questionnaire with the client, including a free-text answer about the client's
+    plans. A language model reads the questionnaire and turns the free text into tool arguments
+    (e.g. "my parents will help us with 200K in 4 years" → an early repayment in year 4).
+    Deterministic tools project the income, build three alternatives (conservative, balanced,
+    flexible), check a simplified version of Bank of Israel Directive 329, compute a risk profile
+    and recommend one alternative. The model explains; the advisor decides.</p>
+    <p class="note">Academic simulation: synthetic data, illustrative rates, simplified rules. Not financial advice.</p>
+  </section>
+
+  <section id="video">
+    <h2>Video</h2>
+    <div class="video">
+      <!-- TODO: replace with <iframe src="https://www.youtube.com/embed/VIDEO_ID" allowfullscreen></iframe> -->
+      <div class="placeholder">3-5 minute video — coming soon</div>
+    </div>
+  </section>
+
+  <section id="demo">
+    <h2>Live demo</h2>
+    <p><a href="https://mortgage-mix-advisor.streamlit.app">https://mortgage-mix-advisor.streamlit.app</a>. The app runs on Streamlit Community Cloud (free tier: it sleeps after inactivity, the first load can take about a minute).</p>
+  </section>
+
+  <section id="how">
+    <h2>How it works</h2>
+<pre>advisor question ──► agent loop (max 6 model calls) ──► free LLM (OpenRouter)
+                         │  ▲
+             tool call   ▼  │  JSON result / {"error": ...}
+                     4 deterministic tools (all calculations)
+                         │
+                     synthetic data (fixed seed)</pre>
+    <table>
+      <tr><th>Tool</th><th>Purpose</th></tr>
+      <tr><td><code>get_client_profile</code></td><td>questionnaire answers, including free-text plans</td></tr>
+      <tr><td><code>project_income</code></td><td>projected income per year (occupation + client outlook)</td></tr>
+      <tr><td><code>build_mix</code></td><td>3 alternatives, rule checks, 4 criteria, risk profile, recommendation</td></tr>
+      <tr><td><code>save_proposal</code></td><td>saves the advisor's choice — only after "אשר"</td></tr>
+    </table>
+  </section>
+
+  <section id="results">
+    <h2>Evaluation</h2>
+    <p>40 questions written before running (20 normal, 4 free-text analysis, 10 edge cases incl.
+    a prompt-injection test, 6 clarify / no-answer). <code>is_correct</code> is code; every run starts
+    a new conversation; the same agent and prompt run on two free models. Accuracy c/R with a
+    Wilson 95% interval:</p>
+    <!-- TODO: results table and chart after the evaluation runs -->
+    <p><img src="wilson.png" alt="Accuracy with Wilson 95% intervals per model"></p>
+  </section>
+
+  <section id="cite">
+    <h2>BibTeX</h2>
+<pre>@misc{mortgageagent2027,
+  title  = {Mortgage Mix Advisor Agent},
+  author = {Team members},
+  year   = {2027},
+  note   = {Course project, Language Models and Computerized Agents, Ariel University},
+  url    = {https://github.com/Eli39603/mortgage-agent}
+}</pre>
+  </section>
+</main>
+
+<footer>
+  This page follows the structure of the
+  <a href="https://github.com/eliahuhorwitz/Academic-project-page-template">Academic Project Page Template</a>,
+  adapted from the <a href="https://nerfies.github.io">Nerfies</a> project page, licensed under
+  <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
+</footer>
+</body>
+</html>
