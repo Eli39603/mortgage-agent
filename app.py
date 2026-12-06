@@ -37,11 +37,44 @@ DWELLING_HE = {"sole": "דירה יחידה", "replacement": "דירה חלופ�
 
 st.set_page_config(page_title="יועץ תמהיל משכנתא", page_icon="🏠", layout="wide")
 
-# Requirement 8: Hebrew, right-to-left.
+# Requirement 8: Hebrew, right-to-left. Plus the visual style (font, header, cards, footer).
 st.markdown("""
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap');
+html, body, .stApp, .stMarkdown, button, input, textarea, select, label {font-family: 'Heebo', sans-serif !important;}
 .stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stSidebar"] {direction: rtl; text-align: right;}
 [data-testid="stTable"], [data-testid="stDataFrame"], [data-testid="stVegaLiteChart"], pre, code {direction: ltr;}
+#MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display: none !important;}
+.block-container {padding-top: 1.5rem; max-width: 1150px;}
+
+.hero {background: linear-gradient(135deg, #12304F 0%, #1F4E79 60%, #2E6DA4 100%); color: #fff;
+       border-radius: 18px; padding: 28px 34px; margin-bottom: 22px; box-shadow: 0 8px 24px rgba(18,48,79,.18);}
+.hero h1 {color: #fff; font-size: 2.1rem; font-weight: 800; margin: 0 0 6px 0; padding: 0;}
+.hero p {color: #D6E4F2; font-size: 1.05rem; margin: 0 0 14px 0;}
+.hero .pill {display: inline-block; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25);
+             border-radius: 999px; padding: 4px 14px; margin: 0 0 0 8px; font-size: .9rem;}
+
+.brand {font-weight: 800; font-size: 1.35rem; color: #12304F; margin-bottom: 2px;}
+.brand-sub {color: #5B6B7C; font-size: .85rem; margin-bottom: 10px;}
+
+.card {background: #fff; border: 1px solid #DCE4EE; border-radius: 16px; padding: 18px 20px;
+       box-shadow: 0 2px 10px rgba(18,48,79,.06); height: 100%;}
+.card.rec {border: 2px solid #1F4E79; box-shadow: 0 6px 18px rgba(31,78,121,.18);}
+.card .head {display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;}
+.card .name {font-weight: 700; font-size: 1.15rem; color: #12304F;}
+.card .badge {background: #1F4E79; color: #fff; border-radius: 999px; padding: 2px 12px; font-size: .8rem;}
+.card .badge.bad {background: #B42318;}
+.card .pay {font-size: 1.9rem; font-weight: 800; color: #1B2733; margin: 4px 0 0 0;}
+.card .pay-sub {color: #5B6B7C; font-size: .85rem; margin-bottom: 10px;}
+.card .row {display: flex; justify-content: space-between; border-top: 1px solid #EEF2F7; padding: 7px 0; font-size: .95rem;}
+.card .row .v {font-weight: 600; direction: ltr;}
+.ok {color: #12805C;} .warn {color: #B54708;} .fail {color: #B42318;}
+
+.section {font-weight: 700; color: #12304F; font-size: 1.1rem; margin: 18px 0 8px 0;}
+.app-footer {margin-top: 40px; padding: 16px 0 4px 0; border-top: 1px solid #DCE4EE; color: #5B6B7C;
+             font-size: .85rem; text-align: center;}
+.app-footer a {color: #1F4E79;}
+div[data-testid="stForm"] {background: #fff; border-radius: 16px; border: 1px solid #DCE4EE; padding: 8px 22px 18px 22px;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -63,7 +96,8 @@ if st.session_state.get("switch_to"):
 
 # ---------- sidebar: requirement 6 (model picker) + 1 (new conversation) ----------
 with st.sidebar:
-    st.header("הגדרות")
+    st.markdown('<div class="brand">🏠 MixAdvisor</div>'
+                '<div class="brand-sub">כלי עזר ליועצי משכנתאות</div>', unsafe_allow_html=True)
     st.radio("מסך", [CHAT, INTAKE], key="mode")
     model = st.selectbox("מודל", MODELS, index=0)
     if st.button("🆕 שיחה חדשה", use_container_width=True):
@@ -74,20 +108,29 @@ with st.sidebar:
     st.caption("האפליקציה רצה בשכבה חינמית: אחרי זמן ללא שימוש היא נרדמת, "
                "והטעינה הראשונה עשויה לקחת כדקה.")
 
-st.title("🏠 יועץ תמהיל משכנתא")
+HERO = {
+    CHAT: ("יועץ תמהיל משכנתא",
+           "שאלו על לקוח אחד ועל המטרה שלו. הסוכן מנתח את השאלון, בונה 3 חלופות, ממליץ על אחת ומסביר."),
+    INTAKE: ("שאלון ללקוח חדש",
+             "ממלאים את השאלון יחד עם הלקוח. אחרי האישור הסוכן ינתח את התשובות וימליץ על תמהיל."),
+}
+title, subtitle = HERO[st.session_state.mode]
+st.markdown(f'<div class="hero"><h1>{title}</h1><p>{subtitle}</p>'
+            '<span class="pill">3 חלופות</span><span class="pill">פרופיל סיכון</span>'
+            '<span class="pill">כללי הוראה 329</span><span class="pill">ההחלטה של היועץ</span></div>',
+            unsafe_allow_html=True)
 
 
 # ---------- questionnaire for a new client ----------
 def intake_page() -> None:
-    st.write("ממלאים את השאלון יחד עם הלקוח. אחרי האישור הסוכן ינתח את התשובות וימליץ על תמהיל.")
     with st.form("intake"):
-        st.subheader("פרטים אישיים")
+        st.markdown('<div class="section">👤 פרטים אישיים</div>', unsafe_allow_html=True)
         c1, c2, c3 = st.columns(3)
         age = c1.number_input("גיל", 18, 80, 32)
         earners = c2.selectbox("מספר מפרנסים", [1, 2], index=1)
         children = c3.number_input("מספר ילדים", 0, 15, 0)
 
-        st.subheader("תעסוקה והכנסה")
+        st.markdown('<div class="section">💼 תעסוקה והכנסה</div>', unsafe_allow_html=True)
         c1, c2 = st.columns(2)
         occ_label = c1.selectbox("עיסוק או תחום לימוד", list(OCCUPATIONS) + ["אחר"])
         occ_other = c2.text_input("אם אחר, מה העיסוק?")
@@ -98,13 +141,13 @@ def intake_page() -> None:
         outlook = st.radio("איך ההכנסה תשתנה ב-5 השנים הקרובות?", list(OUTLOOK_HE),
                            format_func=OUTLOOK_HE.get, horizontal=True, index=1)
 
-        st.subheader("העסקה")
+        st.markdown('<div class="section">🏡 הנכס והמימון</div>', unsafe_allow_html=True)
         c1, c2, c3 = st.columns(3)
         price = c1.number_input("מחיר הדירה (₪)", 100_000, 30_000_000, 1_800_000, step=50_000)
         equity = c2.number_input("הון עצמי (₪)", 0, 30_000_000, 600_000, step=10_000)
         dwelling = c3.selectbox("סוג הדירה", list(DWELLING_HE), format_func=DWELLING_HE.get)
 
-        st.subheader("העדפות")
+        st.markdown('<div class="section">🎯 מטרות והעדפות</div>', unsafe_allow_html=True)
         c1, c2, c3 = st.columns(3)
         years = c1.number_input("תקופה רצויה (שנים)", 1, 30, 25)
         max_payment = c2.number_input("החזר חודשי מקסימלי (₪, 0 = ללא)", 0, 200_000, 0, step=100)
@@ -159,10 +202,36 @@ def intake_page() -> None:
 
 
 # ---------- rendering helpers: requirement 3 (tool expander) + 4 (tables/charts) ----------
+CARD_ROWS = [("עומס היום", "payment_now", "pti_now"), ("בעוד 5 שנים", "payment_in_5_years", "pti_in_5_years"),
+             ("אחרי עליית ריבית", "rate_rise", "pti_after_shock")]
+
+
+def alt_card(a: dict, recommended: bool) -> str:
+    """HTML card for one alternative: monthly payment, the 4 criteria with marks."""
+    badge = ('<span class="badge">מומלצת</span>' if recommended
+             else '' if a["valid"] else '<span class="badge bad">לא תקינה</span>')
+    rows = "".join(
+        f'<div class="row"><span>{label}</span>'
+        f'<span class="v {a["criteria"][key] or ""}">{a[field]:.1%} {MARKS[a["criteria"][key]]}</span></div>'
+        for label, key, field in CARD_ROWS)
+    cost = a["criteria"]["total_cost"]
+    rows += (f'<div class="row"><span>ריבית כוללת</span>'
+             f'<span class="v {cost or ""}">₪{a["total_interest"]:,} {MARKS[cost]}</span></div>')
+    return (f'<div class="card{" rec" if recommended else ""}"><div class="head">'
+            f'<span class="name">{ALT_LABEL[a["name"]]}</span>{badge}</div>'
+            f'<div class="pay">₪{a["payment_now"]:,}</div><div class="pay-sub">החזר חודשי היום</div>'
+            f'{rows}</div>')
+
+
 def render_mix(result: dict) -> None:
     alts = result.get("alternatives") or []
     if not alts:
         return
+    # One card per alternative; the tool's recommendation is highlighted. The full table stays below.
+    cols = st.columns(len(alts))
+    for col, a in zip(cols, alts):
+        col.markdown(alt_card(a, a["name"] == result.get("recommended")), unsafe_allow_html=True)
+
     rows = [{
         "חלופה": ALT_LABEL[a["name"]] + (" ⭐" if a["name"] == result.get("recommended") else ""),
         "החזר חודשי (₪)": f'{a["payment_now"]:,}',
@@ -172,7 +241,8 @@ def render_mix(result: dict) -> None:
         "עלות כוללת (₪)": f'{MARKS[a["criteria"]["total_cost"]]} {a["total_interest"]:,}',
         "תקינה": "✔" if a["valid"] else "✘",
     } for a in alts]
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    with st.expander("טבלה מלאה"):
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
 
     rp = result.get("risk_profile")
     if rp:
@@ -220,17 +290,16 @@ def render_message(m: dict) -> None:
 
 
 def chat_page() -> None:
-    st.write("שאלו על לקוח אחד ועל המטרה שלו. הסוכן ינתח את השאלון, יציע 3 חלופות, ימליץ על אחת ויסביר. "
-             "ההחלטה שלכם.")
     for m in st.session_state.messages:
         render_message(m)
 
     # Requirement 2: example questions.
     clicked = None
     if not st.session_state.messages and not st.session_state.queued:
-        st.write("שאלות לדוגמה:")
+        st.markdown('<div class="section">שאלות לדוגמה</div>', unsafe_allow_html=True)
+        cols = st.columns(2)
         for i, q in enumerate(EXAMPLES):
-            if st.button(q, key=f"ex{i}", use_container_width=True):
+            if cols[i % 2].button(q, key=f"ex{i}", use_container_width=True):
                 clicked = q
 
     # Requirement 5: confirm before write.
@@ -276,3 +345,8 @@ if st.session_state.mode == INTAKE:
     intake_page()
 else:
     chat_page()
+
+st.markdown('<div class="app-footer">סימולציה אקדמית · נתונים סינתטיים · אינו ייעוץ פיננסי · '
+            'פרויקט בקורס מודלי שפה וסוכנים ממוחשבים, אוניברסיטת אריאל · '
+            '<a href="https://github.com/Eli39603/mortgage-agent" target="_blank">קוד ב-GitHub</a></div>',
+            unsafe_allow_html=True)
