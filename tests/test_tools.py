@@ -390,3 +390,35 @@ def test_save_invalid_input_writes_nothing(tmp_data, client_id, alt):
     assert "error" in tools.save_proposal(client_id, alt, "note")
     with open(tmp_data / "proposals.csv", encoding="utf-8") as f:
         assert len(list(csv.DictReader(f))) == 0
+
+
+def test_save_keeps_the_recommendation_that_was_shown(tmp_data):
+    shown = tools.build_mix(104, years=30, max_payment=4000)  # differs from the default run
+    r = tools.save_proposal(104, "conservative", "", analysis=shown)
+    assert r["saved"] is True and r["recommended"] == (shown["recommended"] or "")
+
+
+def test_save_rejects_analysis_of_another_client(tmp_data):
+    assert "error" in tools.save_proposal(104, "balanced", "", analysis=tools.build_mix(117))
+
+
+def test_save_rejects_alternative_not_in_analysis(tmp_data):
+    shown = dict(tools.build_mix(104), alternatives=[])
+    assert "error" in tools.save_proposal(104, "balanced", "", analysis=shown)
+
+
+@pytest.mark.parametrize("years", [1, 3, 5, 30])
+def test_pti_after_the_loan_ends_is_zero(years):
+    r = tools.build_mix(143, years=years)  # 143 has no early repayment in the form
+    for a in r["alternatives"]:
+        if years <= 5:
+            assert a["pti_in_5_years"] == 0
+        else:
+            assert a["pti_in_5_years"] > 0
+        assert all(p["pti"] == 0 for p in a["pti_by_year"] if p["year"] >= years)
+        assert all(p["pti"] > 0 for p in a["pti_by_year"] if p["year"] < years)
+
+
+def test_early_repay_after_the_loan_ends_is_error():
+    assert "error" in tools.build_mix(104, years=10, early_repay_year=10)
+    assert "error" not in tools.build_mix(104, years=10, early_repay_year=9)

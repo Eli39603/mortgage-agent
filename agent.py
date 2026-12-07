@@ -12,6 +12,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 
 import openai
@@ -27,15 +28,16 @@ MAX_STEPS = 6
 # Free providers, all OpenAI-compatible: switching provider or model is configuration, not code.
 PROVIDERS = {
     "openrouter": {"base_url": BASE_URL, "key_env": "OPENROUTER_API_KEY"},
-    "groq": {"base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY"},
+    "google": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai/", "key_env": "GOOGLE_API_KEY"},
 }
 # The models the app offers (requirement 6), in fallback order, and the provider of each.
-# The OpenRouter free quota is per account, so the Groq model is the real backup.
+# The OpenRouter free quota is per account, so the Google model is the real backup
+# (free tier: 15 requests/minute, 500/day, per Google AI Studio, 6.12.2026).
 MODELS = {
     "nvidia/nemotron-3.5-super-vl:free": "openrouter",
     "nvidia/nemotron-3-ultra-550b-a55b:free": "openrouter",
     "baidu/ernie-5.5-flash-preview:free": "openrouter",
-    "openai/gpt-oss-120b": "groq",
+    "gemini-3.5-flash-lite": "google",
 }
 
 SYSTEM_PROMPT = """## Context
@@ -73,6 +75,8 @@ flexible). The tools compute a risk profile and recommend one. The advisor decid
 Answer in plain Hebrew. Use the alternatives' `label_he`, never English field names.
 The app already shows the comparison table, the risk-profile factors and a chart, so do
 NOT write a table. Write:
+Refer to the client by `full_name` from get_client_profile, not by number (the app shows
+the client number next to the name).
 1. One line: "המלצה: <label_he>" (or explain why there is no recommendation).
 2. 2-4 short sentences: what you understood from the questionnaire (including plans_text)
    and the main trade-offs, quoting the numbers (₪, %) they rely on.
@@ -225,7 +229,10 @@ def _run_once(history: list[dict], client, model: str, max_steps: int) -> dict:
 
         messages.append({"role": "assistant", "content": msg.content or "", "tool_calls": [
             {"id": c.id, "type": "function",
-             "function": {"name": c.function.name, "arguments": c.function.arguments}} for c in calls]})
+             "function": {"name": c.function.name, "arguments": c.function.arguments},
+             # Gemini requires its thought_signature back with each tool call.
+             **({"extra_content": c.extra_content} if getattr(c, "extra_content", None) else {})}
+            for c in calls]})
 
         for c in calls:
             if c.function.name in WRITE_TOOLS:
@@ -244,12 +251,37 @@ def _run_once(history: list[dict], client, model: str, max_steps: int) -> dict:
     return _result(FRIENDLY["max_steps"], steps, "max_steps", None, max_steps)
 
 
-def execute_pending(action: dict) -> dict:
-    """Run a confirmed write action. Called by the UI only after the advisor clicks "אשר"."""
+def last_analysis(steps: list[dict], client_id) -> dict | None:
+    """The latest successful build_mix result for this client, or None."""
+    for s in reversed(steps):
+        if s["tool"] == "build_mix" and "error" not in s["result"]                 and s["result"].get("client_id") == client_id:
+            return s["result"]
+    return None
+
+
+def recommendation_mismatch(answer: str, steps: list[dict]) -> str | None:
+    """If the answer's "המלצה:" names another alternative than the tools computed,
+    return the computed one's Hebrew label. The check is in code, not only in the prompt."""
+    mix = next((s["result"] for s in reversed(steps)
+                if s["tool"] == "build_mix" and "error" not in s["result"]), None)
+    m = re.search(r"המלצה\s*[:：]?\s*\**\s*(שמרנית|מאוזנת|גמישה)", answer or "")
+    if not mix or not m or not mix.get("recommended"):
+        return None
+    computed = tools.ALT_LABELS_HE[mix["recommended"]]
+    return computed if m.group(1) != computed else None
+
+
+def execute_pending(action: dict, analysis: dict | None = None) -> dict:
+    """Run a confirmed write action. Called by the UI only after the advisor clicks "אשר".
+
+    `analysis` is the build_mix result shown to the advisor; without it nothing is saved.
+    """
     func = WRITE_TOOLS.get(action.get("tool"))
     if func is None:
         return {"error": f"'{action.get('tool')}' is not a confirmable write action"}
+    if analysis is None:
+        return {"error": "לא הוצג ניתוח של הלקוח הזה בשיחה. יש לנתח אותו לפני השמירה."}
     try:
-        return func(**action.get("args", {}))
+        return func(**action.get("args", {}), analysis=analysis)
     except TypeError as e:
         return {"error": f"wrong arguments: {e}"}

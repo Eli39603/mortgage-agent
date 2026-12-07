@@ -14,11 +14,11 @@ import intake
 import tools
 
 EXAMPLES = [
-    "נתח את לקוח 104 והמלץ על תמהיל.",
-    "נתח את לקוח 143. יש משהו בתוכניות שלו שמשנה את ההמלצה?",
-    "לקוח 144 כתב בשאלון על שינוי בעבודה. איזה תמהיל מתאים לו?",
-    "לקוחה 117 לא רוצה החזר חודשי מעל 5,500 ₪. איזה תמהיל מתאים לה?",
-    "מה יקרה לחלופות של לקוח 104 אם הריבית תעלה ב-3%?",
+    "נתח את דוד רוזן (לקוח 104) והמלץ על תמהיל.",
+    "נתח את רועי שפירא (לקוח 143). יש משהו בתוכניות שלו שמשנה את ההמלצה?",
+    "רועי אוחיון (לקוח 144) כתב בשאלון על שינוי בעבודה. איזה תמהיל מתאים לו?",
+    "רחל גבאי (לקוחה 117) לא רוצה החזר חודשי מעל 5,500 ₪. איזה תמהיל מתאים לה?",
+    "מה יקרה לחלופות של דוד רוזן (לקוח 104) אם הריבית תעלה ב-3%?",
 ]
 MARKS = {"ok": "✔", "warn": "⚠", "fail": "✘", None: ""}
 ALT_LABEL = tools.ALT_LABELS_HE
@@ -193,8 +193,11 @@ def how_it_works() -> None:
 def intake_page() -> None:
     hero("שאלון ללקוח חדש", "ממלאים יחד עם הלקוח,", "והסוכן עושה את השאר.",
          "אחרי האישור הסוכן מנתח את התשובות, כולל התוכניות שהלקוח כתב, וממליץ על תמהיל.", small=True)
+    st.warning("זו סימולציה אקדמית ומה שנשמר גלוי לכל המשתמשים באתר. "
+               "אין להזין שם אמיתי, תעודת זהות או פרטים פיננסיים אמיתיים.", icon="⚠️")
     with st.form("intake"):
         st.markdown('<div class="qsection">👤 פרטים אישיים</div>', unsafe_allow_html=True)
+        full_name = st.text_input("שם מלא", max_chars=60)
         c1, c2, c3 = st.columns(3)
         age = c1.number_input("גיל", 18, 80, 32)
         earners = c2.selectbox("מספר מפרנסים", [1, 2], index=1)
@@ -230,7 +233,7 @@ def intake_page() -> None:
 
     if submitted:
         answers = dict(
-            age=int(age), earners=int(earners), children=int(children),
+            full_name=full_name.strip(), age=int(age), earners=int(earners), children=int(children),
             occupation=(occ_other.strip() if occ_label == "אחר" else OCCUPATIONS[occ_label]),
             employment_type=employment, seniority_years=int(seniority), net_income=int(income),
             income_outlook=outlook, property_price=int(price), equity=int(equity),
@@ -246,13 +249,13 @@ def intake_page() -> None:
     # Requirement 5: confirm before writing.
     answers = st.session_state.new_client
     if answers:
-        st.info(f'לשמור לקוח חדש: גיל {answers["age"]}, הכנסה {answers["net_income"]:,} ₪, '
+        st.info(f'לשמור לקוח חדש: {answers["full_name"]}, גיל {answers["age"]}, הכנסה {answers["net_income"]:,} ₪, '
                 f'הלוואה {answers["property_price"] - answers["equity"]:,} ₪?')
         c1, c2 = st.columns(2)
         if c1.button("✅ אשר ושמור", use_container_width=True):
             r = intake.add_client(answers)
             st.session_state.new_client = None
-            st.session_state.saved_client = r.get("client_id")
+            st.session_state.saved_client = r.get("client_id") and (r["client_id"], r["full_name"])
             if "error" in r:
                 st.error(r["error"])
             st.rerun()
@@ -260,12 +263,13 @@ def intake_page() -> None:
             st.session_state.new_client = None
             st.rerun()
 
-    cid = st.session_state.saved_client
-    if cid:
-        st.success(f"הלקוח נשמר עם מספר {cid}.")
-        if st.button(f"🔍 נתח את לקוח {cid} עכשיו", use_container_width=True):
+    saved = st.session_state.saved_client
+    if saved:
+        cid, name = saved
+        st.success(f"{name} נשמר/ה עם מספר לקוח {cid}.")
+        if st.button(f"🔍 נתח את {name} (לקוח {cid}) עכשיו", use_container_width=True):
             new_conversation()
-            st.session_state.queued = f"נתח את לקוח {cid} והמלץ על תמהיל."
+            st.session_state.queued = f"נתח את {name} (לקוח {cid}) והמלץ על תמהיל."
             st.session_state.saved_client = None
             st.session_state.switch_to = CHAT   # applied before the radio widget is created
             st.rerun()
@@ -293,14 +297,54 @@ def alt_card(a: dict, recommended: bool) -> str:
             f'{rows}</div>')
 
 
+# One fixed color per track, the same in every chart (track order as in tracks.csv).
+TRACK_COLORS = {"פריים": "#4C78A8", "קבועה לא צמודה": "#54A24B",
+                "קבועה צמודה": "#F58518", "משתנה כל 5 שנים צמודה": "#B279A2"}
+
+
+def client_card(result: dict) -> None:
+    """Who the analysis is for: the build_mix inputs the advisor should check first."""
+    rp = result.get("risk_profile") or {}
+    items = [("הכנסה נטו", f'₪{result["net_income_now"]:,}'), ("סכום הלוואה", f'₪{result["loan_amount"]:,}'),
+             ("תקופה", f'{result["years"]} שנים'),
+             ("שיעור מימון", f'{result["ltv"]:.0%} · {DWELLING_HE.get(result.get("dwelling_type"), "")}')]
+    if rp:
+        items.append(("פרופיל סיכון", f'{ALT_LABEL[rp["preferred"]]} ({rp["score"]} נקודות)'))
+    chips = "".join(f'<div style="flex:1 1 130px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.04)">'
+                    f'<div style="font-size:.8rem;opacity:.7">{k}</div><div style="font-weight:600">{v}</div></div>'
+                    for k, v in items)
+    with st.container(border=True):
+        st.markdown(f'#### 👤 {result.get("full_name") or "לקוח"} · לקוח {result["client_id"]}')
+        st.markdown(f'<div style="display:flex;flex-wrap:wrap;gap:8px">{chips}</div>', unsafe_allow_html=True)
+
+
+def mix_chart(alts: list[dict]) -> None:
+    """100% stacked bars: the share of each track in each alternative."""
+    data = pd.DataFrame([{"חלופה": ALT_LABEL[a["name"]], "מסלול": t["label_he"], "חלק": t["share"],
+                          "סכום": t["amount"], "ריבית": t["annual_rate"], "החזר": t["monthly_payment"]}
+                         for a in alts for t in a["tracks"]])
+    chart = alt.Chart(data).mark_bar().encode(
+        y=alt.Y("חלופה:N", sort=[ALT_LABEL[a["name"]] for a in alts], title=None),
+        x=alt.X("חלק:Q", stack="normalize", axis=alt.Axis(format="%"), title="חלק מההלוואה"),
+        color=alt.Color("מסלול:N", scale=alt.Scale(domain=list(TRACK_COLORS), range=list(TRACK_COLORS.values())),
+                        legend=alt.Legend(orient="top", title=None)),
+        tooltip=["חלופה", "מסלול", alt.Tooltip("חלק:Q", format=".0%"), alt.Tooltip("סכום:Q", format=",.0f"),
+                 alt.Tooltip("ריבית:Q", format=".2%"), alt.Tooltip("החזר:Q", format=",.0f")],
+    ).properties(height=alt.Step(34))
+    st.caption("הרכב המסלולים בכל חלופה")
+    st.altair_chart(chart, use_container_width=True)
+
+
 def render_mix(result: dict) -> None:
     alts = result.get("alternatives") or []
     if not alts:
         return
+    client_card(result)
     # One card per alternative; the tool's recommendation is highlighted. The full table stays below.
     cols = st.columns(len(alts))
     for col, a in zip(cols, alts):
         col.markdown(alt_card(a, a["name"] == result.get("recommended")), unsafe_allow_html=True)
+    mix_chart(alts)
 
     rows = [{
         "חלופה": ALT_LABEL[a["name"]] + (" ⭐" if a["name"] == result.get("recommended") else ""),
@@ -311,8 +355,14 @@ def render_mix(result: dict) -> None:
         "עלות כוללת (₪)": f'{MARKS[a["criteria"]["total_cost"]]} {a["total_interest"]:,}',
         "תקינה": "✔" if a["valid"] else "✘",
     } for a in alts]
+    tracks = [{"חלופה": ALT_LABEL[a["name"]], "מסלול": t["label_he"], "חלק": f'{t["share"]:.0%}',
+               "סכום (₪)": f'{t["amount"]:,}', "ריבית": f'{t["annual_rate"]:.2%}',
+               "החזר חודשי (₪)": f'{t["monthly_payment"]:,}', "תקופה (שנים)": result["years"]}
+              for a in alts for t in a["tracks"]]
     with st.expander("טבלה מלאה"):
         st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        st.caption("פירוט המסלולים")
+        st.dataframe(pd.DataFrame(tracks), hide_index=True, use_container_width=True)
 
     rp = result.get("risk_profile")
     if rp:
@@ -331,9 +381,11 @@ def render_mix(result: dict) -> None:
         y=alt.Y("עומס החזר:Q", axis=alt.Axis(format="%"), scale=alt.Scale(zero=False)),
         color=alt.Color("חלופה:N", legend=alt.Legend(orient="top")))
     limits = pd.DataFrame({"y": [0.40, 0.50], "גבול": ["אזהרה 40%", "תקרה 50%"]})
-    rules = alt.Chart(limits).mark_rule(strokeDash=[6, 4], color="gray").encode(y="y:Q")
+    # Same axis title on every layer: otherwise Altair merges the field name "y" into the shared title.
+    limit_y = alt.Y("y:Q", title="עומס החזר")
+    rules = alt.Chart(limits).mark_rule(strokeDash=[6, 4], color="gray").encode(y=limit_y)
     labels = alt.Chart(limits).mark_text(align="left", dy=-6, color="gray").encode(
-        y="y:Q", text="גבול:N", x=alt.value(4))
+        y=limit_y, text="גבול:N", x=alt.value(4))
     st.caption("עומס ההחזר (החזר חודשי ÷ הכנסה צפויה) לאורך השנים, לפי צפי ההכנסה של הלקוח")
     st.altair_chart(lines + rules + labels, use_container_width=True)
 
@@ -357,6 +409,10 @@ def render_message(m: dict) -> None:
             st.warning(m["content"])
         else:
             st.markdown(m["content"])
+            computed = agent.recommendation_mismatch(m["content"], m.get("steps", []))
+            if computed:
+                st.warning(f"שימו לב: לפי החישוב של הכלים החלופה המומלצת היא **{computed}**, "
+                           "ולא מה שכתוב בתשובה. הכרטיס המודגש למעלה נכון.")
         if m.get("fallback_model"):
             st.caption(f'המודל שנבחר לא היה זמין (מגבלת בקשות או תקלה אצל הספק). ענה: {m["fallback_model"]}')
 
@@ -384,12 +440,14 @@ def chat_page() -> None:
     pending = st.session_state.pending
     if pending:
         a = pending["args"]
-        st.info(f'לשמור עבור לקוח {a.get("client_id")} את החלופה '
+        who = tools.get_client_profile(a.get("client_id")).get("full_name") or "לקוח"
+        st.info(f'לשמור עבור {who} (לקוח {a.get("client_id")}) את החלופה '
                 f'"{ALT_LABEL.get(a.get("alternative"), a.get("alternative"))}" '
                 f'עם ההערה: "{a.get("advisor_note", "")}"?')
         c1, c2 = st.columns(2)
         if c1.button("✅ אשר", use_container_width=True):
-            saved = agent.execute_pending(pending)
+            shown = [s for m in st.session_state.messages for s in m.get("steps", [])]
+            saved = agent.execute_pending(pending, agent.last_analysis(shown, a.get("client_id")))
             text = ("ההצעה נשמרה." if saved.get("saved")
                     else f'השמירה נכשלה: {saved.get("error", "שגיאה לא ידועה")}')
             st.session_state.messages.append({"role": "assistant", "content": text,
