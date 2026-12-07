@@ -14,11 +14,11 @@ import intake
 import tools
 
 EXAMPLES = [
-    "נתח את לקוח 104 והמלץ על תמהיל.",
-    "נתח את לקוח 143. יש משהו בתוכניות שלו שמשנה את ההמלצה?",
-    "לקוח 144 כתב בשאלון על שינוי בעבודה. איזה תמהיל מתאים לו?",
-    "לקוחה 117 לא רוצה החזר חודשי מעל 5,500 ₪. איזה תמהיל מתאים לה?",
-    "מה יקרה לחלופות של לקוח 104 אם הריבית תעלה ב-3%?",
+    "נתח את דוד רוזן (לקוח 104) והמלץ על תמהיל.",
+    "נתח את רועי שפירא (לקוח 143). יש משהו בתוכניות שלו שמשנה את ההמלצה?",
+    "רועי אוחיון (לקוח 144) כתב בשאלון על שינוי בעבודה. איזה תמהיל מתאים לו?",
+    "רחל גבאי (לקוחה 117) לא רוצה החזר חודשי מעל 5,500 ₪. איזה תמהיל מתאים לה?",
+    "מה יקרה לחלופות של דוד רוזן (לקוח 104) אם הריבית תעלה ב-3%?",
 ]
 MARKS = {"ok": "✔", "warn": "⚠", "fail": "✘", None: ""}
 ALT_LABEL = tools.ALT_LABELS_HE
@@ -195,6 +195,7 @@ def intake_page() -> None:
          "אחרי האישור הסוכן מנתח את התשובות, כולל התוכניות שהלקוח כתב, וממליץ על תמהיל.", small=True)
     with st.form("intake"):
         st.markdown('<div class="qsection">👤 פרטים אישיים</div>', unsafe_allow_html=True)
+        full_name = st.text_input("שם מלא", max_chars=60)
         c1, c2, c3 = st.columns(3)
         age = c1.number_input("גיל", 18, 80, 32)
         earners = c2.selectbox("מספר מפרנסים", [1, 2], index=1)
@@ -230,7 +231,7 @@ def intake_page() -> None:
 
     if submitted:
         answers = dict(
-            age=int(age), earners=int(earners), children=int(children),
+            full_name=full_name.strip(), age=int(age), earners=int(earners), children=int(children),
             occupation=(occ_other.strip() if occ_label == "אחר" else OCCUPATIONS[occ_label]),
             employment_type=employment, seniority_years=int(seniority), net_income=int(income),
             income_outlook=outlook, property_price=int(price), equity=int(equity),
@@ -246,13 +247,13 @@ def intake_page() -> None:
     # Requirement 5: confirm before writing.
     answers = st.session_state.new_client
     if answers:
-        st.info(f'לשמור לקוח חדש: גיל {answers["age"]}, הכנסה {answers["net_income"]:,} ₪, '
+        st.info(f'לשמור לקוח חדש: {answers["full_name"]}, גיל {answers["age"]}, הכנסה {answers["net_income"]:,} ₪, '
                 f'הלוואה {answers["property_price"] - answers["equity"]:,} ₪?')
         c1, c2 = st.columns(2)
         if c1.button("✅ אשר ושמור", use_container_width=True):
             r = intake.add_client(answers)
             st.session_state.new_client = None
-            st.session_state.saved_client = r.get("client_id")
+            st.session_state.saved_client = r.get("client_id") and (r["client_id"], r["full_name"])
             if "error" in r:
                 st.error(r["error"])
             st.rerun()
@@ -260,12 +261,13 @@ def intake_page() -> None:
             st.session_state.new_client = None
             st.rerun()
 
-    cid = st.session_state.saved_client
-    if cid:
-        st.success(f"הלקוח נשמר עם מספר {cid}.")
-        if st.button(f"🔍 נתח את לקוח {cid} עכשיו", use_container_width=True):
+    saved = st.session_state.saved_client
+    if saved:
+        cid, name = saved
+        st.success(f"{name} נשמר/ה עם מספר לקוח {cid}.")
+        if st.button(f"🔍 נתח את {name} (לקוח {cid}) עכשיו", use_container_width=True):
             new_conversation()
-            st.session_state.queued = f"נתח את לקוח {cid} והמלץ על תמהיל."
+            st.session_state.queued = f"נתח את {name} (לקוח {cid}) והמלץ על תמהיל."
             st.session_state.saved_client = None
             st.session_state.switch_to = CHAT   # applied before the radio widget is created
             st.rerun()
@@ -297,6 +299,8 @@ def render_mix(result: dict) -> None:
     alts = result.get("alternatives") or []
     if not alts:
         return
+    if result.get("full_name"):
+        st.markdown(f'#### 👤 {result["full_name"]} · לקוח {result["client_id"]}')
     # One card per alternative; the tool's recommendation is highlighted. The full table stays below.
     cols = st.columns(len(alts))
     for col, a in zip(cols, alts):
@@ -384,7 +388,8 @@ def chat_page() -> None:
     pending = st.session_state.pending
     if pending:
         a = pending["args"]
-        st.info(f'לשמור עבור לקוח {a.get("client_id")} את החלופה '
+        who = tools.get_client_profile(a.get("client_id")).get("full_name") or "לקוח"
+        st.info(f'לשמור עבור {who} (לקוח {a.get("client_id")}) את החלופה '
                 f'"{ALT_LABEL.get(a.get("alternative"), a.get("alternative"))}" '
                 f'עם ההערה: "{a.get("advisor_note", "")}"?')
         c1, c2 = st.columns(2)
