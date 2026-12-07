@@ -74,7 +74,7 @@ copy .env.example .env            # ואז להכניס את מפתח OpenRouter
 
 ```bash
 streamlit run app.py              # האפליקציה
-pytest -q                         # טסטים (לא צריך מפתח)
+pytest -q                         # טסטים (לא צריך מפתח; רצים גם ב-GitHub Actions בכל PR)
 python data/generate.py           # יצירה מחדש של הנתונים
 ```
 

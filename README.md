@@ -65,7 +65,7 @@ copy .env.example .env            # then put your OpenRouter key in .env
 
 ```bash
 streamlit run app.py              # the app
-pytest -q                         # unit tests (no API key needed)
+pytest -q                         # unit tests (no API key needed; also run by GitHub Actions on every PR)
 python data/generate.py           # regenerate the synthetic data
 ```
 
