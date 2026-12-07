@@ -51,7 +51,7 @@ Providers and models are configuration (`PROVIDERS`, `MODELS` in `agent.py`): Op
 as a backup with its own key and quota. In the app, a model that returns 429 or a provider error
 is skipped and the next one answers; the UI says which model answered. The evaluation never
 falls back, so every run uses the model under test.
-Tests: 135 pytest tests (tools in 5 categories, questionnaire, agent loop with a fake model, scorer).
+Tests: 140 pytest tests (tools in 5 categories, questionnaire, agent loop with a fake model, scorer).
 
 ## 3. Model selection
 
@@ -76,7 +76,11 @@ R = 40 questions written before running: 20 normal, 4 free-text (plans) analysis
 (incl. a prompt-injection test), 6 clarify / no-answer. `is_correct` (code, `eval/scoring.py`):
 required tools called; effective `build_mix` arguments equal the expected ones; the recommended
 alternative equals the tool's `recommended`; no recommendation where none should be given;
-required phrases / a clarifying question; every ILS amount in the answer appears in a tool result.
+required phrases / a clarifying question that names the missing detail (a "?" alone is not
+enough); every ILS amount and every percentage in the answer appears in a tool result (or, for
+percentages, in the question or the stated rules). Limitation: a number is checked against all
+tool results, not against the alternative it is attributed to. The tools themselves are checked
+separately by the unit tests, so the scorer measures the agent, not the calculation engine.
 Every run starts a new conversation.
 
 | Model | c/R (Wilson 95%) | normal | plans | edge | clarify |

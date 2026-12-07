@@ -79,3 +79,37 @@ def test_no_recommendation_expected():
     bad = {"steps": [step], "answer": "המלצה: שמרנית. עד 5,500 ₪.", "error": None}
     assert scoring.score_run(q, good)["correct"] is True
     assert scoring.score_run(q, bad)["failure"] == "made_up_answer"
+
+
+def test_wrong_loan_amount_is_wrong_argument():
+    q = {"id": "x", "question": "לקוח 104 עם 800,000", "expect": {
+        "tools": ["build_mix"], "client_id": 104, "mix_args": {"loan_amount": 800000}}}
+    run = {"steps": [mix_step()], "answer": "", "error": None}  # loan from the form, not 800,000
+    assert scoring.score_run(q, run)["failure"] == "wrong_argument"
+
+
+def test_percentage_from_tool_result_is_accepted():
+    mix = tools.build_mix(104, years=18)
+    pti = next(a for a in mix["alternatives"] if a["name"] == "flexible")["pti_now"] * 100
+    run = {"steps": [mix_step(years=18)], "error": None,
+           "answer": f"המלצה: גמישה. עומס ההחזר {pti:.1f}%, מתחת לתקרה של 50%."}
+    assert scoring.score_run(Q1, run)["correct"] is True
+
+
+def test_invented_percentage_is_made_up():
+    run = {"steps": [mix_step(years=18)], "answer": "המלצה: גמישה. עומס ההחזר 12.3%.", "error": None}
+    assert scoring.score_run(Q1, run)["failure"] == "made_up_answer"
+
+
+ASK = {"id": "c", "question": "איזה תמהיל מתאים ללקוח 120?", "expect": {
+    "tools": [], "no_recommendation": True, "asks": ["עיסוק", "מקצוע"]}}
+
+
+def test_question_mark_alone_is_not_a_clarification():
+    run = {"steps": [], "answer": "רוצה שאבדוק עוד משהו?", "error": None}
+    assert scoring.score_run(ASK, run)["failure"] == "made_up_answer"
+
+
+def test_clarification_about_the_missing_detail_passes():
+    run = {"steps": [], "answer": "מה העיסוק המדויק של הלקוח?", "error": None}
+    assert scoring.score_run(ASK, run)["correct"] is True

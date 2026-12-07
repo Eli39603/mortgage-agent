@@ -15,7 +15,7 @@ import tools
 
 LABELS = tools.ALT_LABELS_HE                      # name -> Hebrew label
 REC_LINE = re.compile(r"המלצה\s*[:：]?\s*\**\s*(שמרנית|מאוזנת|גמישה)")
-MIX_FIELDS = ("years", "max_payment", "early_repay_year", "max_cpi_share", "rate_shock", "income_outlook")
+MIX_FIELDS = ("loan_amount", "years", "max_payment", "early_repay_year", "max_cpi_share", "rate_shock", "income_outlook")
 
 
 def _called(run: dict) -> list[str]:
@@ -40,6 +40,31 @@ def _numbers_in(obj, out: set) -> set:
     elif isinstance(obj, list):
         for v in obj:
             _numbers_in(v, out)
+    return out
+
+
+# Percentages the answer may quote without a tool result: the stated rules (Directive 329).
+RULE_PERCENTS = {round(v * 100) for v in (tools.PTI_OK, tools.PTI_MAX, tools.VARIABLE_MAX,
+                                           1 - tools.VARIABLE_MAX, tools.CPI_ASSUMPTION,
+                                           *tools.LTV_LIMITS.values())}
+
+
+def _percents_in_text(text: str) -> list[float]:
+    return [float(n) for n in re.findall(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)\s*%", text)]
+
+
+def _fractions_in(obj, out: set) -> set:
+    """Every number in a tool result, as written in percent (0.4133 -> 41.33)."""
+    if isinstance(obj, bool):
+        return out
+    if isinstance(obj, (int, float)):
+        out.add(obj * 100 if abs(obj) <= 2 else obj)
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            _fractions_in(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            _fractions_in(v, out)
     return out
 
 
@@ -106,14 +131,25 @@ def score_run(q: dict, run: dict) -> dict:
         return fail("made_up_answer", f"gave a recommendation {rec} where none should be given")
     if "contains_any" in exp and not any(s in answer for s in exp["contains_any"]):
         return fail("made_up_answer", f"answer lacks any of {exp['contains_any']}")
-    if exp.get("asks") and "?" not in answer:
-        return fail("made_up_answer", "expected a clarifying question")
+    if exp.get("asks"):
+        # A question mark alone is not enough: the question must be about the missing detail.
+        topics = exp["asks"] if isinstance(exp["asks"], list) else []
+        if "?" not in answer or (topics and not any(t in answer for t in topics)):
+            return fail("made_up_answer", f"expected a clarifying question about {topics or 'the missing detail'}")
 
     known = _numbers_in([s["result"] for s in run.get("steps", [])], set())
     known |= {int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", q["question"]) if n.replace(",", "")}
     for n in _amounts_in_text(answer):
         if not any(abs(n - k) <= 1 for k in known):
             return fail("made_up_answer", f"number {n:,} is not in any tool result")
+
+    # Percentages: from a tool result (rounded as the model may write it), the question, or a rule.
+    pct_known = _fractions_in([s["result"] for s in run.get("steps", [])], set())
+    pct_known |= {float(n) for n in re.findall(r"(\d+(?:\.\d+)?)\s*%", q["question"])}
+    pct_known |= RULE_PERCENTS
+    for p in _percents_in_text(answer):
+        if not any(abs(p - k) < 0.6 for k in pct_known):
+            return fail("made_up_answer", f"percentage {p}% is not in any tool result")
 
     return {"correct": True, "failure": None, "reason": ""}
 
