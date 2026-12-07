@@ -47,7 +47,7 @@ advisor ──► Streamlit app ──► agent loop (max 6 model calls) ──�
 **Model interface.** OpenAI-compatible client (`BASE_URL`, `MODEL`, key from `.env` / Secrets),
 `temperature = 0`, tool schemas in JSON Schema. Tool errors return to the model as observations.
 The write tool is never executed inside the loop: it is returned as `pending_action`.
-Tests: 151 pytest tests (tools in 5 categories, questionnaire, agent loop with a fake model, scorer).
+Tests: 156 pytest tests (tools in 5 categories, questionnaire, agent loop with a fake model, scorer).
 
 ## 3. Model selection
 
@@ -72,7 +72,11 @@ R = 40 questions written before running: 20 normal, 4 free-text (plans) analysis
 (incl. a prompt-injection test), 6 clarify / no-answer. `is_correct` (code, `eval/scoring.py`):
 required tools called; effective `build_mix` arguments equal the expected ones; the recommended
 alternative equals the tool's `recommended`; no recommendation where none should be given;
-required phrases / a clarifying question; every ILS amount in the answer appears in a tool result.
+required phrases / a clarifying question that names the missing detail (a "?" alone is not
+enough); every ILS amount and every percentage in the answer appears in a tool result (or, for
+percentages, in the question or the stated rules). Limitation: a number is checked against all
+tool results, not against the alternative it is attributed to. The tools themselves are checked
+separately by the unit tests, so the scorer measures the agent, not the calculation engine.
 Every run starts a new conversation.
 
 | Model | c/R (Wilson 95%) | normal | plans | edge | clarify |
