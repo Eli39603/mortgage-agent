@@ -31,7 +31,7 @@ EMPLOYMENT_HE = {"salaried": "שכיר/ה", "self_employed": "עצמאי/ת"}
 DWELLING_HE = {"sole": "דירה יחידה", "replacement": "דירה חלופית (משפרי דיור)", "investment": "דירה להשקעה"}
 
 st.set_page_config(page_title="יועץ תמהיל משכנתא", page_icon="🏠", layout="wide",
-                   initial_sidebar_state="expanded")
+                   initial_sidebar_state="collapsed")
 
 # Requirement 8: Hebrew, right-to-left. Plus the visual style: light landing-page look,
 # navy text, green accent, amber call-to-action, large rounded cards.
@@ -173,8 +173,9 @@ WAVE = ('<svg class="wave" viewBox="0 0 1200 300" preserveAspectRatio="none" ari
 
 
 def hero(kicker: str, dark: str, accent: str, text: str, small: bool = False) -> None:
+    kicker_html = f'<div class="kicker">{kicker}</div>' if kicker else ""
     st.markdown(f'<div class="hero{" small" if small else ""}">{WAVE}<div class="hero-in">'
-                f'<div class="kicker">{kicker}</div><div class="h">{dark}<br><span>{accent}</span></div>'
+                f'{kicker_html}<div class="h">{dark}<br><span>{accent}</span></div>'
                 f'<p>{text}</p></div></div>', unsafe_allow_html=True)
 
 
@@ -419,7 +420,7 @@ def render_message(m: dict) -> None:
 
 def chat_page() -> None:
     if not st.session_state.messages and not st.session_state.queued:
-        hero("3 חלופות · פרופיל סיכון · כללי בנק ישראל", "תמהיל משכנתא מותאם ללקוח,", "בדקות ולא בשעות.",
+        hero("", "תמהיל משכנתא מותאם ללקוח,", "בדקות ולא בשעות.",
              "שאלון אחד, 3 חלופות שנבדקות מול כללי בנק ישראל והמלצה מנומקת. ההחלטה נשארת אצל היועץ.")
         with st.container(key="cta"):
             st.button("התחילו שאלון ללקוח חדש ←", on_click=go, args=(INTAKE,))
