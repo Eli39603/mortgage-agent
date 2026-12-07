@@ -379,9 +379,11 @@ def render_mix(result: dict) -> None:
         y=alt.Y("עומס החזר:Q", axis=alt.Axis(format="%"), scale=alt.Scale(zero=False)),
         color=alt.Color("חלופה:N", legend=alt.Legend(orient="top")))
     limits = pd.DataFrame({"y": [0.40, 0.50], "גבול": ["אזהרה 40%", "תקרה 50%"]})
-    rules = alt.Chart(limits).mark_rule(strokeDash=[6, 4], color="gray").encode(y="y:Q")
+    # Same axis title on every layer: otherwise Altair merges the field name "y" into the shared title.
+    limit_y = alt.Y("y:Q", title="עומס החזר")
+    rules = alt.Chart(limits).mark_rule(strokeDash=[6, 4], color="gray").encode(y=limit_y)
     labels = alt.Chart(limits).mark_text(align="left", dy=-6, color="gray").encode(
-        y="y:Q", text="גבול:N", x=alt.value(4))
+        y=limit_y, text="גבול:N", x=alt.value(4))
     st.caption("עומס ההחזר (החזר חודשי ÷ הכנסה צפויה) לאורך השנים, לפי צפי ההכנסה של הלקוח")
     st.altair_chart(lines + rules + labels, use_container_width=True)
 

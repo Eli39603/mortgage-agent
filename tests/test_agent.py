@@ -83,6 +83,15 @@ def test_tool_result_is_sent_back_to_model():
     assert json.loads(tool_msg["content"])["client_id"] == 104
 
 
+def test_gemini_thought_signature_is_sent_back():
+    call = tool_call("get_client_profile", {"client_id": 104}, "abc")
+    call.extra_content = {"google": {"thought_signature": "sig"}}
+    fake = FakeClient([reply(calls=[call]), reply("ok")])
+    agent.run_agent(history(), client=fake, model="m")
+    sent = next(m for m in fake.requests[1]["messages"] if m.get("tool_calls"))
+    assert sent["tool_calls"][0]["extra_content"] == {"google": {"thought_signature": "sig"}}
+
+
 def test_request_has_system_prompt_tools_and_model():
     fake = FakeClient([reply("x")])
     agent.run_agent(history(), client=fake, model="my-model")
@@ -230,15 +239,15 @@ def test_fallback_on_provider_error_too():
 
 
 def test_fallback_skips_provider_without_key(monkeypatch):
-    groq = next(m for m, p in agent.MODELS.items() if p == "groq")
-    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    gemini = next(m for m, p in agent.MODELS.items() if p == "google")
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    r = agent.run_agent(history(), model=groq, fallback=True)
+    r = agent.run_agent(history(), model=gemini, fallback=True)
     assert r["error"] == "no_api_key" and r["model"] is None
-    assert agent.make_client(groq) is None
+    assert agent.make_client(gemini) is None
 
 
 def test_make_client_uses_the_models_provider(monkeypatch):
-    groq = next(m for m, p in agent.MODELS.items() if p == "groq")
-    monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    assert "groq.com" in str(agent.make_client(groq).base_url)
+    gemini = next(m for m, p in agent.MODELS.items() if p == "google")
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    assert "googleapis.com" in str(agent.make_client(gemini).base_url)

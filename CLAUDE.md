@@ -8,7 +8,7 @@ Directive 329 rules. Free LLM tiers only: no paid API, no credits.
 
 ## Stack
 - Python 3.11
-- `openai` SDK as an OpenAI-compatible client to OpenRouter free models (`OPENROUTER_API_KEY`, `BASE_URL`, `MODEL` from `.env`; optional Groq backup with `GROQ_API_KEY`)
+- `openai` SDK as an OpenAI-compatible client to OpenRouter free models (`OPENROUTER_API_KEY`, `BASE_URL`, `MODEL` from `.env`; optional Google Gemini backup with `GOOGLE_API_KEY`)
 - Streamlit + Altair (UI), pandas, pytest, python-dotenv, matplotlib (evaluation chart)
 
 ## Code conventions
