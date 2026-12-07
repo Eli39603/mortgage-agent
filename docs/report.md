@@ -51,7 +51,7 @@ Providers and models are configuration (`PROVIDERS`, `MODELS` in `agent.py`): Op
 (free tier, 500 requests/day) as a backup with its own key and quota. In the app, a model that returns 429 or a provider error
 is skipped and the next one answers; the UI says which model answered. The evaluation never
 falls back, so every run uses the model under test.
-Tests: 136 pytest tests (tools in 5 categories, questionnaire, agent loop with a fake model, scorer).
+Tests: 141 pytest tests (tools in 5 categories, questionnaire, agent loop with a fake model, scorer).
 
 ## 3. Model selection
 

@@ -12,6 +12,7 @@ TOLERANCES = ("low", "medium", "high")
 EMPLOYMENT = ("salaried", "self_employed")
 DWELLINGS = ("sole", "replacement", "investment")
 PLANS_MAX_LEN = 500
+NAME_MAX_LEN = 60
 
 RANGES = {  # field: (min, max)
     "age": (18, 80), "earners": (1, 2), "children": (0, 15), "seniority_years": (0, 50),
@@ -35,6 +36,9 @@ def validate(answers: dict) -> list[str]:
     if isinstance(answers.get("equity"), int) and isinstance(answers.get("property_price"), int) \
             and answers["equity"] >= answers["property_price"]:
         problems.append("equity: ההון העצמי חייב להיות קטן ממחיר הדירה")
+    name = str(answers.get("full_name", "")).strip()
+    if not name or len(name) > NAME_MAX_LEN:
+        problems.append(f"full_name: שם מלא, עד {NAME_MAX_LEN} תווים")
     if not str(answers.get("occupation", "")).strip():
         problems.append("occupation: חסר עיסוק")
     for field, allowed in (("income_outlook", OUTLOOKS), ("volatility_tolerance", TOLERANCES),
@@ -62,10 +66,11 @@ def add_client(answers: dict) -> dict:
     row["client_id"] = max(ids, default=100) + 1
     row["loan_amount"] = row["property_price"] - row["equity"]
     row["goal_low_cpi"] = 1 if row.get("goal_low_cpi") else 0
+    row["full_name"] = " ".join(str(row["full_name"]).split())
     row["plans_text"] = " ".join(str(row.get("plans_text", "")).split())  # one line in the CSV
     for field in ("goal_max_payment", "goal_early_repay_year"):
         if row.get(field) is None:
             row[field] = ""
     with open(tools.DATA_DIR / "clients.csv", "a", newline="", encoding="utf-8") as f:
         csv.DictWriter(f, fieldnames=fields).writerow({k: row.get(k, "") for k in fields})
-    return {"saved": True, "client_id": row["client_id"]}
+    return {"saved": True, "client_id": row["client_id"], "full_name": row["full_name"]}
