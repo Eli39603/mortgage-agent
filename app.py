@@ -176,7 +176,7 @@ def hero(kicker: str, dark: str, accent: str, text: str, small: bool = False) ->
     kicker_html = f'<div class="kicker">{kicker}</div>' if kicker else ""
     st.markdown(f'<div class="hero{" small" if small else ""}">{WAVE}<div class="hero-in">'
                 f'{kicker_html}<div class="h">{dark}<br><span>{accent}</span></div>'
-                f'<p>{text}</p></div></div>', unsafe_allow_html=True)
+                f'{f"<p>{text}</p>" if text else ""}</div></div>', unsafe_allow_html=True)
 
 
 STEPS = [("1", "שאלון", "ממלאים עם הלקוח הכנסה, משפחה, הנכס, מטרות ותוכניות בטקסט חופשי."),
@@ -420,8 +420,7 @@ def render_message(m: dict) -> None:
 
 def chat_page() -> None:
     if not st.session_state.messages and not st.session_state.queued:
-        hero("", "תמהיל משכנתא מותאם ללקוח,", "בדקות ולא בשעות.",
-             "שאלון אחד, 3 חלופות שנבדקות מול כללי בנק ישראל והמלצה מנומקת. ההחלטה נשארת אצל היועץ.")
+        hero("", "תמהיל משכנתא מותאם ללקוח,", "על בסיס אפיון מעמיק.", "")
         with st.container(key="cta"):
             st.button("התחילו שאלון ללקוח חדש ←", on_click=go, args=(INTAKE,))
         how_it_works()
