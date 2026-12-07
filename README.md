@@ -18,7 +18,10 @@ recommend; the agent explains. **The advisor decides.**
    bother the client, and a free-text answer about plans for the next 5 years.
 2. The advisor asks, e.g. *"Analyze client 143 and recommend a mix"*.
 3. The agent reads the questionnaire and turns the free text into tool arguments
-   (e.g. "my parents will help us with 200K in 4 years" → early repayment in year 4).
+   (e.g. "I finish my residency in 4 years and my income will rise" → rising income outlook:
+   the payment burden is computed on the projected income, and the recommendation leans to the
+   flexible alternative because the client can absorb a rate rise;
+   "my parents will help us with 200K in 4 years" → early repayment in year 4).
 4. The tools project income (occupation + client outlook), build 3 alternatives
    (conservative, balanced, flexible), check the rules, compute a **risk profile**
    and recommend the alternative that fits it.
