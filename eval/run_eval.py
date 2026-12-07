@@ -22,7 +22,7 @@ import scoring  # noqa: E402
 
 QUESTIONS = ROOT / "eval" / "questions.json"
 RESULTS_DIR = ROOT / "eval" / "results"
-PAUSE_SECONDS = 4          # stay under the per-minute limit
+PAUSE_SECONDS = 30         # a question makes up to 6 calls; keeps Gemini under 15 requests/minute
 RETRY_WAIT_SECONDS = 30    # one retry on 429 before stopping
 
 
