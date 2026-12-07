@@ -47,6 +47,8 @@ html, body, .stApp, .stApp p, .stApp div, .stApp li, .stApp label, .stApp button
 .stApp {background: radial-gradient(1200px 500px at 50% -120px, #E7F6EE 0%, #F8FBF9 55%, #FFFFFF 100%);}
 #MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display: none !important;}
 [data-testid="stSidebar"] {background: #fff; border-left: 1px solid var(--line); direction: rtl; text-align: right;}
+/* RTL moves the collapsed sidebar's border into the page as a stray line: hide it when closed */
+[data-testid="stSidebar"][data-collapsed="true"] {border: none; visibility: hidden;}
 header[data-testid="stHeader"] {background: transparent;}
 .block-container {padding-top: 3.2rem; max-width: 1120px;}
 [data-testid="stBottomBlockContainer"] {max-width: 1120px; margin: 0 auto; padding-left: 5rem; padding-right: 5rem;}
