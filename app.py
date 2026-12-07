@@ -295,16 +295,54 @@ def alt_card(a: dict, recommended: bool) -> str:
             f'{rows}</div>')
 
 
+# One fixed color per track, the same in every chart (track order as in tracks.csv).
+TRACK_COLORS = {"פריים": "#4C78A8", "קבועה לא צמודה": "#54A24B",
+                "קבועה צמודה": "#F58518", "משתנה כל 5 שנים צמודה": "#B279A2"}
+
+
+def client_card(result: dict) -> None:
+    """Who the analysis is for: the build_mix inputs the advisor should check first."""
+    rp = result.get("risk_profile") or {}
+    items = [("הכנסה נטו", f'₪{result["net_income_now"]:,}'), ("סכום הלוואה", f'₪{result["loan_amount"]:,}'),
+             ("תקופה", f'{result["years"]} שנים'),
+             ("שיעור מימון", f'{result["ltv"]:.0%} · {DWELLING_HE.get(result.get("dwelling_type"), "")}')]
+    if rp:
+        items.append(("פרופיל סיכון", f'{ALT_LABEL[rp["preferred"]]} ({rp["score"]} נקודות)'))
+    chips = "".join(f'<div style="flex:1 1 130px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.04)">'
+                    f'<div style="font-size:.8rem;opacity:.7">{k}</div><div style="font-weight:600">{v}</div></div>'
+                    for k, v in items)
+    with st.container(border=True):
+        st.markdown(f'#### 👤 {result.get("full_name") or "לקוח"} · לקוח {result["client_id"]}')
+        st.markdown(f'<div style="display:flex;flex-wrap:wrap;gap:8px">{chips}</div>', unsafe_allow_html=True)
+
+
+def mix_chart(alts: list[dict]) -> None:
+    """100% stacked bars: the share of each track in each alternative."""
+    data = pd.DataFrame([{"חלופה": ALT_LABEL[a["name"]], "מסלול": t["label_he"], "חלק": t["share"],
+                          "סכום": t["amount"], "ריבית": t["annual_rate"], "החזר": t["monthly_payment"]}
+                         for a in alts for t in a["tracks"]])
+    chart = alt.Chart(data).mark_bar().encode(
+        y=alt.Y("חלופה:N", sort=[ALT_LABEL[a["name"]] for a in alts], title=None),
+        x=alt.X("חלק:Q", stack="normalize", axis=alt.Axis(format="%"), title="חלק מההלוואה"),
+        color=alt.Color("מסלול:N", scale=alt.Scale(domain=list(TRACK_COLORS), range=list(TRACK_COLORS.values())),
+                        legend=alt.Legend(orient="top", title=None)),
+        tooltip=["חלופה", "מסלול", alt.Tooltip("חלק:Q", format=".0%"), alt.Tooltip("סכום:Q", format=",.0f"),
+                 alt.Tooltip("ריבית:Q", format=".2%"), alt.Tooltip("החזר:Q", format=",.0f")],
+    ).properties(height=alt.Step(34))
+    st.caption("הרכב המסלולים בכל חלופה")
+    st.altair_chart(chart, use_container_width=True)
+
+
 def render_mix(result: dict) -> None:
     alts = result.get("alternatives") or []
     if not alts:
         return
-    if result.get("full_name"):
-        st.markdown(f'#### 👤 {result["full_name"]} · לקוח {result["client_id"]}')
+    client_card(result)
     # One card per alternative; the tool's recommendation is highlighted. The full table stays below.
     cols = st.columns(len(alts))
     for col, a in zip(cols, alts):
         col.markdown(alt_card(a, a["name"] == result.get("recommended")), unsafe_allow_html=True)
+    mix_chart(alts)
 
     rows = [{
         "חלופה": ALT_LABEL[a["name"]] + (" ⭐" if a["name"] == result.get("recommended") else ""),
@@ -315,8 +353,14 @@ def render_mix(result: dict) -> None:
         "עלות כוללת (₪)": f'{MARKS[a["criteria"]["total_cost"]]} {a["total_interest"]:,}',
         "תקינה": "✔" if a["valid"] else "✘",
     } for a in alts]
+    tracks = [{"חלופה": ALT_LABEL[a["name"]], "מסלול": t["label_he"], "חלק": f'{t["share"]:.0%}',
+               "סכום (₪)": f'{t["amount"]:,}', "ריבית": f'{t["annual_rate"]:.2%}',
+               "החזר חודשי (₪)": f'{t["monthly_payment"]:,}', "תקופה (שנים)": result["years"]}
+              for a in alts for t in a["tracks"]]
     with st.expander("טבלה מלאה"):
         st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        st.caption("פירוט המסלולים")
+        st.dataframe(pd.DataFrame(tracks), hide_index=True, use_container_width=True)
 
     rp = result.get("risk_profile")
     if rp:
