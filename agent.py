@@ -27,15 +27,16 @@ MAX_STEPS = 6
 # Free providers, all OpenAI-compatible: switching provider or model is configuration, not code.
 PROVIDERS = {
     "openrouter": {"base_url": BASE_URL, "key_env": "OPENROUTER_API_KEY"},
-    "groq": {"base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY"},
+    "google": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai/", "key_env": "GOOGLE_API_KEY"},
 }
 # The models the app offers (requirement 6), in fallback order, and the provider of each.
-# The OpenRouter free quota is per account, so the Groq model is the real backup.
+# The OpenRouter free quota is per account, so the Google model is the real backup
+# (free tier: 15 requests/minute, 500/day, per Google AI Studio, 6.12.2026).
 MODELS = {
     "nvidia/nemotron-3.5-super-vl:free": "openrouter",
     "nvidia/nemotron-3-ultra-550b-a55b:free": "openrouter",
     "baidu/ernie-5.5-flash-preview:free": "openrouter",
-    "openai/gpt-oss-120b": "groq",
+    "gemini-3.5-flash-lite": "google",
 }
 
 SYSTEM_PROMPT = """## Context
@@ -225,7 +226,10 @@ def _run_once(history: list[dict], client, model: str, max_steps: int) -> dict:
 
         messages.append({"role": "assistant", "content": msg.content or "", "tool_calls": [
             {"id": c.id, "type": "function",
-             "function": {"name": c.function.name, "arguments": c.function.arguments}} for c in calls]})
+             "function": {"name": c.function.name, "arguments": c.function.arguments},
+             # Gemini requires its thought_signature back with each tool call.
+             **({"extra_content": c.extra_content} if getattr(c, "extra_content", None) else {})}
+            for c in calls]})
 
         for c in calls:
             if c.function.name in WRITE_TOOLS:
