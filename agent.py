@@ -28,15 +28,16 @@ MAX_STEPS = 6
 # Free providers, all OpenAI-compatible: switching provider or model is configuration, not code.
 PROVIDERS = {
     "openrouter": {"base_url": BASE_URL, "key_env": "OPENROUTER_API_KEY"},
-    "groq": {"base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY"},
+    "google": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai/", "key_env": "GOOGLE_API_KEY"},
 }
 # The models the app offers (requirement 6), in fallback order, and the provider of each.
-# The OpenRouter free quota is per account, so the Groq model is the real backup.
+# The OpenRouter free quota is per account, so the Google model is the real backup
+# (free tier: 15 requests/minute, 500/day, per Google AI Studio, 6.12.2026).
 MODELS = {
     "nvidia/nemotron-3.5-super-vl:free": "openrouter",
     "nvidia/nemotron-3-ultra-550b-a55b:free": "openrouter",
     "baidu/ernie-5.5-flash-preview:free": "openrouter",
-    "openai/gpt-oss-120b": "groq",
+    "gemini-3.5-flash-lite": "google",
 }
 
 SYSTEM_PROMPT = """## Context
@@ -74,6 +75,8 @@ flexible). The tools compute a risk profile and recommend one. The advisor decid
 Answer in plain Hebrew. Use the alternatives' `label_he`, never English field names.
 The app already shows the comparison table, the risk-profile factors and a chart, so do
 NOT write a table. Write:
+Refer to the client by `full_name` from get_client_profile, not by number (the app shows
+the client number next to the name).
 1. One line: "המלצה: <label_he>" (or explain why there is no recommendation).
 2. 2-4 short sentences: what you understood from the questionnaire (including plans_text)
    and the main trade-offs, quoting the numbers (₪, %) they rely on.
@@ -226,7 +229,10 @@ def _run_once(history: list[dict], client, model: str, max_steps: int) -> dict:
 
         messages.append({"role": "assistant", "content": msg.content or "", "tool_calls": [
             {"id": c.id, "type": "function",
-             "function": {"name": c.function.name, "arguments": c.function.arguments}} for c in calls]})
+             "function": {"name": c.function.name, "arguments": c.function.arguments},
+             # Gemini requires its thought_signature back with each tool call.
+             **({"extra_content": c.extra_content} if getattr(c, "extra_content", None) else {})}
+            for c in calls]})
 
         for c in calls:
             if c.function.name in WRITE_TOOLS:

@@ -342,6 +342,7 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
 
     return {
         "client_id": client_id,
+        "full_name": profile.get("full_name", ""),
         "loan_amount": loan,
         "years": years,
         "ltv": round(ltv, 4),
