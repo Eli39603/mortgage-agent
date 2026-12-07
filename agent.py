@@ -12,6 +12,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 
 import openai
@@ -244,12 +245,37 @@ def _run_once(history: list[dict], client, model: str, max_steps: int) -> dict:
     return _result(FRIENDLY["max_steps"], steps, "max_steps", None, max_steps)
 
 
-def execute_pending(action: dict) -> dict:
-    """Run a confirmed write action. Called by the UI only after the advisor clicks "אשר"."""
+def last_analysis(steps: list[dict], client_id) -> dict | None:
+    """The latest successful build_mix result for this client, or None."""
+    for s in reversed(steps):
+        if s["tool"] == "build_mix" and "error" not in s["result"]                 and s["result"].get("client_id") == client_id:
+            return s["result"]
+    return None
+
+
+def recommendation_mismatch(answer: str, steps: list[dict]) -> str | None:
+    """If the answer's "המלצה:" names another alternative than the tools computed,
+    return the computed one's Hebrew label. The check is in code, not only in the prompt."""
+    mix = next((s["result"] for s in reversed(steps)
+                if s["tool"] == "build_mix" and "error" not in s["result"]), None)
+    m = re.search(r"המלצה\s*[:：]?\s*\**\s*(שמרנית|מאוזנת|גמישה)", answer or "")
+    if not mix or not m or not mix.get("recommended"):
+        return None
+    computed = tools.ALT_LABELS_HE[mix["recommended"]]
+    return computed if m.group(1) != computed else None
+
+
+def execute_pending(action: dict, analysis: dict | None = None) -> dict:
+    """Run a confirmed write action. Called by the UI only after the advisor clicks "אשר".
+
+    `analysis` is the build_mix result shown to the advisor; without it nothing is saved.
+    """
     func = WRITE_TOOLS.get(action.get("tool"))
     if func is None:
         return {"error": f"'{action.get('tool')}' is not a confirmable write action"}
+    if analysis is None:
+        return {"error": "לא הוצג ניתוח של הלקוח הזה בשיחה. יש לנתח אותו לפני השמירה."}
     try:
-        return func(**action.get("args", {}))
+        return func(**action.get("args", {}), analysis=analysis)
     except TypeError as e:
         return {"error": f"wrong arguments: {e}"}
