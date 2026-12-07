@@ -83,6 +83,15 @@ def test_tool_result_is_sent_back_to_model():
     assert json.loads(tool_msg["content"])["client_id"] == 104
 
 
+def test_gemini_thought_signature_is_sent_back():
+    call = tool_call("get_client_profile", {"client_id": 104}, "abc")
+    call.extra_content = {"google": {"thought_signature": "sig"}}
+    fake = FakeClient([reply(calls=[call]), reply("ok")])
+    agent.run_agent(history(), client=fake, model="m")
+    sent = next(m for m in fake.requests[1]["messages"] if m.get("tool_calls"))
+    assert sent["tool_calls"][0]["extra_content"] == {"google": {"thought_signature": "sig"}}
+
+
 def test_request_has_system_prompt_tools_and_model():
     fake = FakeClient([reply("x")])
     agent.run_agent(history(), client=fake, model="my-model")
@@ -170,7 +179,8 @@ def test_save_proposal_is_not_executed_without_confirmation(tmp_path, monkeypatc
     assert r["pending_action"] == {"tool": "save_proposal", "args": args}
     assert (tmp_path / "proposals.csv").read_text(encoding="utf-8").count("\n") == 1  # header only
 
-    saved = agent.execute_pending(r["pending_action"])
+    assert "error" in agent.execute_pending(r["pending_action"])  # no analysis shown -> nothing saved
+    saved = agent.execute_pending(r["pending_action"], tools.build_mix(104))
     assert saved["saved"] is True
     assert (tmp_path / "proposals.csv").read_text(encoding="utf-8").count("\n") == 2
 
@@ -230,15 +240,34 @@ def test_fallback_on_provider_error_too():
 
 
 def test_fallback_skips_provider_without_key(monkeypatch):
-    groq = next(m for m, p in agent.MODELS.items() if p == "groq")
-    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    gemini = next(m for m, p in agent.MODELS.items() if p == "google")
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    r = agent.run_agent(history(), model=groq, fallback=True)
+    r = agent.run_agent(history(), model=gemini, fallback=True)
     assert r["error"] == "no_api_key" and r["model"] is None
-    assert agent.make_client(groq) is None
+    assert agent.make_client(gemini) is None
 
 
 def test_make_client_uses_the_models_provider(monkeypatch):
-    groq = next(m for m, p in agent.MODELS.items() if p == "groq")
-    monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    assert "groq.com" in str(agent.make_client(groq).base_url)
+    gemini = next(m for m, p in agent.MODELS.items() if p == "google")
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    assert "googleapis.com" in str(agent.make_client(gemini).base_url)
+
+
+def test_last_analysis_picks_the_latest_mix_of_that_client():
+    old, new, other = ({"client_id": 104, "years": 18}, {"client_id": 104, "years": 25},
+                       {"client_id": 117})
+    steps = [{"tool": "build_mix", "args": {}, "result": old},
+             {"tool": "build_mix", "args": {}, "result": new},
+             {"tool": "build_mix", "args": {}, "result": other},
+             {"tool": "build_mix", "args": {}, "result": {"error": "x"}}]
+    assert agent.last_analysis(steps, 104) is new
+    assert agent.last_analysis(steps, 999) is None
+
+
+def test_recommendation_mismatch_is_caught_in_code():
+    mix = tools.build_mix(104)  # recommends flexible
+    steps = [{"tool": "build_mix", "args": {}, "result": mix}]
+    assert agent.recommendation_mismatch("המלצה: גמישה. כי...", steps) is None
+    assert agent.recommendation_mismatch("המלצה: **שמרנית**", steps) == "גמישה"
+    assert agent.recommendation_mismatch("המלצה: שמרנית", []) is None  # nothing to compare
