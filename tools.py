@@ -237,7 +237,7 @@ def _build_alternative(name, shares, tracks, loan, years, incomes,
     cpi_share = sum(a for t, a in amounts.items() if tracks[t]["is_cpi_linked"]) / loan
     payment_now = round(pay_now)
     pti_now = pay_now / income_now
-    pti_5y = pay_now / income_5y
+    pti_5y = (pay_now if years > 5 else 0.0) / income_5y  # a loan of 5 years or less is repaid by then
     pti_shock = pay_shock / income_now
     return {
         "name": name,
@@ -248,7 +248,7 @@ def _build_alternative(name, shares, tracks, loan, years, incomes,
         "pti_now": round(pti_now, 4),
         "pti_in_5_years": round(pti_5y, 4),
         "pti_after_shock": round(pti_shock, 4),
-        "pti_by_year": [{"year": y, "pti": round(pay_now / incomes[y], 4)}
+        "pti_by_year": [{"year": y, "pti": round((pay_now if y < years else 0.0) / incomes[y], 4)}
                         for y in range(min(PTI_CHART_YEARS, years) + 1)],
         "total_interest": round(interest),
         "variable_share": round(variable_share, 4),
@@ -310,6 +310,9 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         return {"error": f"income_outlook must be one of {list(OUTLOOK_GROWTH)}, got {outlook!r}"}
     if early_repay_year is not None and (not _is_int(early_repay_year) or early_repay_year < 1):
         return {"error": f"early_repay_year must be a positive integer, got {early_repay_year!r}"}
+    if early_repay_year is not None and early_repay_year >= years:
+        return {"error": f"early_repay_year ({early_repay_year}) must be before the end of the loan "
+                         f"({years} years)"}
     dwelling = profile.get("dwelling_type") or "sole"
     ltv_limit = LTV_LIMITS.get(dwelling, LTV_LIMITS["sole"])
     ltv = loan / profile["property_price"]
@@ -361,8 +364,13 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
 
 # ---------- tool 4 (write action: call only after the advisor confirms) ----------
 
-def save_proposal(client_id: int, alternative: str, advisor_note: str) -> dict:
-    """Append the advisor's decision to data/proposals.csv."""
+def save_proposal(client_id: int, alternative: str, advisor_note: str,
+                  analysis: dict | None = None) -> dict:
+    """Append the advisor's decision to data/proposals.csv.
+
+    `analysis` is the build_mix result the advisor saw (the app passes it; the model cannot).
+    Its recommendation is saved as is, so a re-run with default arguments cannot replace it.
+    """
     if alternative not in TEMPLATES:
         return {"error": f"alternative must be one of {sorted(TEMPLATES)}, got {alternative!r}"}
     if not isinstance(advisor_note, str) or len(advisor_note) > NOTE_MAX_LEN:
@@ -370,8 +378,14 @@ def save_proposal(client_id: int, alternative: str, advisor_note: str) -> dict:
     profile = get_client_profile(client_id)
     if "error" in profile:
         return profile
-    mix = build_mix(client_id)
-    recommended = mix.get("recommended") or ""
+    if analysis is None:
+        analysis = build_mix(client_id)
+    elif analysis.get("client_id") != client_id:
+        return {"error": f"הניתוח שהוצג הוא של לקוח {analysis.get('client_id')} ולא של {client_id}. "
+                         "יש לנתח את הלקוח לפני השמירה."}
+    if alternative not in {a["name"] for a in analysis.get("alternatives", [])}:
+        return {"error": f"החלופה {alternative!r} לא הייתה חלק מהניתוח שהוצג."}
+    recommended = analysis.get("recommended") or ""
     row = {"client_id": client_id, "alternative": alternative, "advisor_note": advisor_note,
            "recommended": recommended, "saved_at": datetime.now().isoformat(timespec="seconds")}
     try:

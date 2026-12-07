@@ -193,6 +193,8 @@ def how_it_works() -> None:
 def intake_page() -> None:
     hero("שאלון ללקוח חדש", "ממלאים יחד עם הלקוח,", "והסוכן עושה את השאר.",
          "אחרי האישור הסוכן מנתח את התשובות, כולל התוכניות שהלקוח כתב, וממליץ על תמהיל.", small=True)
+    st.warning("זו סימולציה אקדמית ומה שנשמר גלוי לכל המשתמשים באתר. "
+               "אין להזין שם אמיתי, תעודת זהות או פרטים פיננסיים אמיתיים.", icon="⚠️")
     with st.form("intake"):
         st.markdown('<div class="qsection">👤 פרטים אישיים</div>', unsafe_allow_html=True)
         full_name = st.text_input("שם מלא", max_chars=60)
@@ -407,6 +409,10 @@ def render_message(m: dict) -> None:
             st.warning(m["content"])
         else:
             st.markdown(m["content"])
+            computed = agent.recommendation_mismatch(m["content"], m.get("steps", []))
+            if computed:
+                st.warning(f"שימו לב: לפי החישוב של הכלים החלופה המומלצת היא **{computed}**, "
+                           "ולא מה שכתוב בתשובה. הכרטיס המודגש למעלה נכון.")
         if m.get("fallback_model"):
             st.caption(f'המודל שנבחר לא היה זמין (מגבלת בקשות או תקלה אצל הספק). ענה: {m["fallback_model"]}')
 
@@ -440,7 +446,8 @@ def chat_page() -> None:
                 f'עם ההערה: "{a.get("advisor_note", "")}"?')
         c1, c2 = st.columns(2)
         if c1.button("✅ אשר", use_container_width=True):
-            saved = agent.execute_pending(pending)
+            shown = [s for m in st.session_state.messages for s in m.get("steps", [])]
+            saved = agent.execute_pending(pending, agent.last_analysis(shown, a.get("client_id")))
             text = ("ההצעה נשמרה." if saved.get("saved")
                     else f'השמירה נכשלה: {saved.get("error", "שגיאה לא ידועה")}')
             st.session_state.messages.append({"role": "assistant", "content": text,

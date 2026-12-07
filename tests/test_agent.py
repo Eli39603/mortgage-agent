@@ -179,7 +179,8 @@ def test_save_proposal_is_not_executed_without_confirmation(tmp_path, monkeypatc
     assert r["pending_action"] == {"tool": "save_proposal", "args": args}
     assert (tmp_path / "proposals.csv").read_text(encoding="utf-8").count("\n") == 1  # header only
 
-    saved = agent.execute_pending(r["pending_action"])
+    assert "error" in agent.execute_pending(r["pending_action"])  # no analysis shown -> nothing saved
+    saved = agent.execute_pending(r["pending_action"], tools.build_mix(104))
     assert saved["saved"] is True
     assert (tmp_path / "proposals.csv").read_text(encoding="utf-8").count("\n") == 2
 
@@ -251,3 +252,22 @@ def test_make_client_uses_the_models_provider(monkeypatch):
     gemini = next(m for m, p in agent.MODELS.items() if p == "google")
     monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
     assert "googleapis.com" in str(agent.make_client(gemini).base_url)
+
+
+def test_last_analysis_picks_the_latest_mix_of_that_client():
+    old, new, other = ({"client_id": 104, "years": 18}, {"client_id": 104, "years": 25},
+                       {"client_id": 117})
+    steps = [{"tool": "build_mix", "args": {}, "result": old},
+             {"tool": "build_mix", "args": {}, "result": new},
+             {"tool": "build_mix", "args": {}, "result": other},
+             {"tool": "build_mix", "args": {}, "result": {"error": "x"}}]
+    assert agent.last_analysis(steps, 104) is new
+    assert agent.last_analysis(steps, 999) is None
+
+
+def test_recommendation_mismatch_is_caught_in_code():
+    mix = tools.build_mix(104)  # recommends flexible
+    steps = [{"tool": "build_mix", "args": {}, "result": mix}]
+    assert agent.recommendation_mismatch("המלצה: גמישה. כי...", steps) is None
+    assert agent.recommendation_mismatch("המלצה: **שמרנית**", steps) == "גמישה"
+    assert agent.recommendation_mismatch("המלצה: שמרנית", []) is None  # nothing to compare
