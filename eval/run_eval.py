@@ -23,7 +23,8 @@ import scoring  # noqa: E402
 QUESTIONS = ROOT / "eval" / "questions.json"
 RESULTS_DIR = ROOT / "eval" / "results"
 PAUSE_SECONDS = 30         # a question makes up to 6 calls; keeps Gemini under 15 requests/minute
-RETRY_WAIT_SECONDS = 30    # one retry on 429 before stopping
+RETRY_WAIT_SECONDS = 30    # wait before retrying a 429 or a provider error
+RETRIES = 3                # retries per question before stopping the run
 
 
 def results_path(model: str) -> Path:
@@ -54,12 +55,17 @@ def main() -> None:
     client = agent.make_client(args.model)  # no fallback: every run uses the model under test
     for q in todo:
         run = agent.run_agent([{"role": "user", "content": q["question"]}], client=client, model=args.model)
-        if run["error"] == "rate_limit":
+        # 429 (quota) and 5xx (provider overloaded, e.g. Gemini 503) say nothing about the
+        # model's answer: retry, and if it keeps failing stop without recording the question,
+        # so the next run resumes it instead of scoring an outage as a wrong answer.
+        for _ in range(RETRIES):
+            if run["error"] not in ("rate_limit", "provider"):
+                break
             time.sleep(RETRY_WAIT_SECONDS)
             run = agent.run_agent([{"role": "user", "content": q["question"]}], client=client, model=args.model)
-            if run["error"] == "rate_limit":
-                print("429 again: daily or per-minute limit reached. Stopping; rerun later to resume.")
-                break
+        if run["error"] in ("rate_limit", "provider"):
+            print(f"{q['id']}: {run['error']} after {RETRIES} retries. Stopping; rerun later to resume.")
+            break
         score = scoring.score_run(q, run)
         record = {"id": q["id"], "type": q["type"], "model": args.model, **score,
                   "model_calls": run["model_calls"], "answer": run["answer"], "error": run["error"],
