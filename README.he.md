@@ -32,7 +32,7 @@
 </div>
 
 ```
-שאלת היועץ ──► לולאת הסוכן (agent.py, עד 6 צעדים) ──► מודל שפה (OpenRouter, חינמי)
+שאלת היועץ ──► לולאת הסוכן (agent.py, עד 6 צעדים) ──► מודל שפה (Google Gemini / OpenRouter, חינמי)
                     │  ▲
          קריאה לכלי ▼  │  תוצאת JSON / {"error": ...}
                 tools.py (דטרמיניסטי, כל החישובים)
@@ -63,7 +63,7 @@
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env            # ואז להכניס את מפתח OpenRouter לקובץ .env
+copy .env.example .env            # ואז להכניס את מפתח Google AI Studio (ואופציונלית OpenRouter) לקובץ .env
 ```
 
 <div dir="rtl">
@@ -99,7 +99,7 @@ python data/generate.py           # יצירה מחדש של הנתונים
 ## העלאה לענן (חינם)
 
 1. התחברות ל-https://share.streamlit.io עם GitHub → **Create app** → מאגר `Eli39603/mortgage-agent`, ענף `main`, קובץ `app.py`.
-2. **Advanced settings → Secrets**: `OPENROUTER_API_KEY = "sk-or-..."` ובאופן אופציונלי `GOOGLE_API_KEY = "..."` (Google AI Studio, חינמי)
+2. **Advanced settings → Secrets**: `GOOGLE_API_KEY = "..."` (Google AI Studio, חינמי; מודלי ברירת המחדל) ובאופן אופציונלי `OPENROUTER_API_KEY = "sk-or-..."`
    למודל הגיבוי (אף פעם לא במאגר). אם מודל מגיע למגבלת הבקשות, האפליקציה עוברת לבא בתור.
 3. שימו לב: קבצים שנכתבים בזמן ריצה (`clients.csv`, `proposals.csv`) מתאפסים כשהאפליקציה עולה מחדש.
 4. עמוד נחיתה: במאגר **Settings → Pages** → ענף `main`, תיקייה `/docs`.

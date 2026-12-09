@@ -32,7 +32,7 @@ recommend; the agent explains. **The advisor decides.**
 ## Architecture
 
 ```
-advisor question ──► agent loop (agent.py, max 6 steps) ──► LLM (OpenRouter, free model)
+advisor question ──► agent loop (agent.py, max 6 steps) ──► LLM (Google Gemini / OpenRouter, free tier)
                           │  ▲
               tool call   ▼  │  JSON result / {"error": ...}
                       tools.py (deterministic, all calculations)
@@ -59,7 +59,7 @@ Full specification: [SPEC.md](SPEC.md). A one-page overview of the project struc
 python -m venv .venv
 .venv\Scripts\activate            # Windows  (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
-copy .env.example .env            # then put your OpenRouter key in .env
+copy .env.example .env            # then put your Google AI Studio (and optionally OpenRouter) key in .env
 ```
 
 `.env` is git-ignored. Never commit an API key.
@@ -89,7 +89,7 @@ eval/              evaluation set, scorer, runner, report
 ## Deploy (free)
 
 1. Sign in at https://share.streamlit.io with GitHub → **Create app** → repo `Eli39603/mortgage-agent`, branch `main`, file `app.py`.
-2. **Advanced settings → Secrets**: `OPENROUTER_API_KEY = "sk-or-..."` and, optionally, `GOOGLE_API_KEY = "..."` (Google AI Studio, free)
+2. **Advanced settings → Secrets**: `GOOGLE_API_KEY = "..."` (Google AI Studio, free; the default models) and, optionally, `OPENROUTER_API_KEY = "sk-or-..."`
    for the backup model (never in the repo). If a model hits its rate limit, the app switches to the next one.
 3. Note: files written at runtime (`clients.csv`, `proposals.csv`) reset when the app restarts.
 4. Landing page: repo **Settings → Pages** → branch `main`, folder `/docs`.
