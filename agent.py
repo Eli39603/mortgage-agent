@@ -31,14 +31,16 @@ PROVIDERS = {
     "google": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai/", "key_env": "GOOGLE_API_KEY"},
 }
 # The models the app offers (requirement 6), in fallback order, and the provider of each.
-# The OpenRouter free quota is per account, so the Google models are the real backup
-# (free tier, per model: 15 requests/minute, 500/day, per Google AI Studio, 6.12.2026).
+# The first is the default when MODEL is unset. gemini-3.1-flash-lite leads: on the 40-question
+# eval it scored 34/40 vs 31/40 for 3.5 and made no wrong_argument errors (eval/results.md).
+# gemini-3.5-flash-lite backs it up, since 3.1 had hour-long 503 outages during the eval.
+# Google free tier, per model: 15 requests/minute, 500/day (Google AI Studio, 6.12.2026).
 MODELS = {
+    "gemini-3.1-flash-lite": "google",
+    "gemini-3.5-flash-lite": "google",
     "nvidia/nemotron-3.5-super-vl:free": "openrouter",
     "nvidia/nemotron-3-ultra-550b-a55b:free": "openrouter",
     "baidu/ernie-5.5-flash-preview:free": "openrouter",
-    "gemini-3.5-flash-lite": "google",
-    "gemini-3.1-flash-lite": "google",
 }
 
 SYSTEM_PROMPT = """## Context
