@@ -31,14 +31,15 @@ PROVIDERS = {
     "google": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai/", "key_env": "GOOGLE_API_KEY"},
 }
 # The models the app offers (requirement 6), in fallback order, and the provider of each.
-# The OpenRouter free quota is per account, so the Google models are the real backup
-# (free tier, per model: 15 requests/minute, 500/day, per Google AI Studio, 6.12.2026).
+# The first is the default: the best model in the evaluation (eval/results.md).
+# Google free tier, per model: 15 requests/minute, 500/day (Google AI Studio, 6.12.2026);
+# the OpenRouter free quota is 50 requests/day per account, so its models come last.
 MODELS = {
+    "gemini-3.1-flash-lite": "google",
+    "gemini-3.5-flash-lite": "google",
     "nvidia/nemotron-3.5-super-vl:free": "openrouter",
     "nvidia/nemotron-3-ultra-550b-a55b:free": "openrouter",
     "baidu/ernie-5.5-flash-preview:free": "openrouter",
-    "gemini-3.5-flash-lite": "google",
-    "gemini-3.1-flash-lite": "google",
 }
 
 SYSTEM_PROMPT = """## Context
@@ -137,7 +138,7 @@ READ_TOOLS = {
 WRITE_TOOLS = {"save_proposal": tools.save_proposal}
 
 FRIENDLY = {
-    "no_api_key": "לא הוגדר מפתח API. יש להוסיף OPENROUTER_API_KEY לקובץ ‎.env.",
+    "no_api_key": "לא הוגדר מפתח API. יש להוסיף GOOGLE_API_KEY או OPENROUTER_API_KEY לקובץ ‎.env.",
     "rate_limit": "כל המודלים הזמינים הגיעו למגבלת הבקשות (429). נסו שוב בעוד דקה, או מחר כשהמכסה היומית מתאפסת.",
     "auth": "מפתח ה-API נדחה על ידי הספק. בדקו את המפתח בקובץ ‎.env או ב-Secrets של Streamlit.",
     "provider": "אין כרגע חיבור לספק המודל. נסו שוב בעוד רגע.",
