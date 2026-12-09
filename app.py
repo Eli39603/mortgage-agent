@@ -478,7 +478,8 @@ def chat_page() -> None:
         history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
         with st.spinner("הסוכן מנתח..."):
             try:
-                r = agent.run_agent(history, model=model, fallback=True)
+                earlier = [s for m in st.session_state.messages for s in m.get("steps", [])]
+                r = agent.run_agent(history, model=model, fallback=True, earlier_steps=earlier)
             except Exception:  # never show a traceback
                 r = {"answer": "אירעה תקלה לא צפויה. נסו שוב או בחרו מודל אחר.", "steps": [],
                      "error": "unexpected", "pending_action": None}
