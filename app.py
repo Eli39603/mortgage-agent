@@ -30,8 +30,7 @@ TOLERANCE_HE = {"low": "מפריעות מאוד", "medium": "מפריעות קצ
 EMPLOYMENT_HE = {"salaried": "שכיר/ה", "self_employed": "עצמאי/ת"}
 DWELLING_HE = {"sole": "דירה יחידה", "replacement": "דירה חלופית (משפרי דיור)", "investment": "דירה להשקעה"}
 
-st.set_page_config(page_title="יועץ תמהיל משכנתא", page_icon="🏠", layout="wide",
-                   initial_sidebar_state="collapsed")
+st.set_page_config(page_title="יועץ תמהיל משכנתא", page_icon="🏠", layout="wide")
 
 # Requirement 8: Hebrew, right-to-left. Plus the visual style: light landing-page look,
 # navy text, green accent, amber call-to-action, large rounded cards.
@@ -42,13 +41,10 @@ st.markdown("""
 html, body, .stApp, .stApp p, .stApp div, .stApp li, .stApp label, .stApp button, .stApp input, .stApp textarea,
 .stApp h1, .stApp h2, .stApp h3, .stApp span:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded)
 {font-family: 'Noto Sans Hebrew', 'Segoe UI', Arial, sans-serif !important;}
-.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stSidebar"] {direction: rtl; text-align: right;}
+.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stPopoverBody"] {direction: rtl; text-align: right;}
 [data-testid="stTable"], [data-testid="stDataFrame"], [data-testid="stVegaLiteChart"], pre, code {direction: ltr;}
 .stApp {background: radial-gradient(1200px 500px at 50% -120px, #E7F6EE 0%, #F8FBF9 55%, #FFFFFF 100%);}
 #MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display: none !important;}
-[data-testid="stSidebar"] {background: #fff; border-left: 1px solid var(--line); direction: rtl; text-align: right;}
-/* RTL moves the collapsed sidebar's border into the page as a stray line: hide it when closed */
-[data-testid="stSidebar"][data-collapsed="true"] {border: none; visibility: hidden;}
 header[data-testid="stHeader"] {background: transparent;}
 .block-container {padding-top: 3.2rem; max-width: 1120px;}
 [data-testid="stBottomBlockContainer"] {max-width: 1120px; margin: 0 auto; padding-left: 5rem; padding-right: 5rem;}
@@ -143,9 +139,12 @@ def go(mode: str) -> None:
     st.session_state.mode = mode
 
 
-# ---------- sidebar: requirement 6 (model picker) and 1 ("new conversation") ----------
-with st.sidebar:
-    st.markdown("### הגדרות")
+# Site-style navigation: plain text links, the current screen in green with an underline.
+# Settings (requirement 6: model picker; requirement 1: "new conversation") sit in a popover in
+# the top bar instead of a sidebar: a popover closes by itself, a sidebar stays open once opened.
+active = "nav_chat" if st.session_state.mode == CHAT else "nav_intake"
+top = st.columns([5.4, 1, 1, 1.2], vertical_alignment="center")
+with top[3].popover("הגדרות", icon=":material/settings:", type="tertiary"):
     st.selectbox("מודל", list(agent.MODELS), key="model")
     if st.button("🆕 שיחה חדשה", use_container_width=True):
         new_conversation()
@@ -155,11 +154,6 @@ with st.sidebar:
     st.caption("האפליקציה רצה בשכבה חינמית: אחרי זמן ללא שימוש היא נרדמת, "
                "והטעינה הראשונה עשויה לקחת כדקה.")
 model = st.session_state.model
-
-
-# Site-style navigation: plain text links, the current screen in green with an underline.
-active = "nav_chat" if st.session_state.mode == CHAT else "nav_intake"
-top = st.columns([6.6, 1, 1], vertical_alignment="center")
 top[0].markdown(f"<style>.st-key-{active} button {{color: var(--green) !important; "
                 f"border-bottom: 2px solid var(--green) !important;}}</style>"
                 '<div class="brand">Mix<span>Advisor</span><small>כלי עזר ליועצי משכנתאות</small></div>',
@@ -393,21 +387,35 @@ def render_mix(result: dict) -> None:
     st.altair_chart(lines + rules + labels, use_container_width=True)
 
 
-def render_steps(steps: list[dict]) -> None:
-    for s in steps:
+def analysis_key(result: dict) -> str:
+    """Identity of a build_mix result: same client and same numbers means the same analysis."""
+    return json.dumps({k: result.get(k) for k in ("client_id", "recommended", "alternatives")},
+                      ensure_ascii=False, sort_keys=True)
+
+
+def render_steps(steps: list[dict], shown: set[str], msg_index: int) -> None:
+    """Tool steps of one answer. A build_mix analysis already shown earlier in the conversation
+    (a follow-up question about the same client) is not repeated: it stays behind a toggle,
+    so the advisor sees only the answer. A changed analysis (e.g. a rate shock) is shown in full."""
+    for i, s in enumerate(steps):
         with st.expander(f'🔧 {s["tool"]}'):
             st.write("ארגומנטים:")
             st.code(json.dumps(s["args"], ensure_ascii=False, indent=2), language="json")
             st.write("תוצאה:")
             st.code(json.dumps(s["result"], ensure_ascii=False, indent=2), language="json")
         if s["tool"] == "build_mix" and "error" not in s["result"]:
-            render_mix(s["result"])
+            key = analysis_key(s["result"])
+            if key not in shown:
+                shown.add(key)
+                render_mix(s["result"])
+            elif st.toggle("הצג ניתוח מלא", key=f"full_{msg_index}_{i}"):
+                render_mix(s["result"])
 
 
-def render_message(m: dict) -> None:
+def render_message(m: dict, shown: set[str], msg_index: int) -> None:
     with st.chat_message(m["role"]):
         if m.get("steps"):
-            render_steps(m["steps"])
+            render_steps(m["steps"], shown, msg_index)
         if m.get("error"):
             st.warning(m["content"])
         else:
@@ -426,8 +434,9 @@ def chat_page() -> None:
         with st.container(key="cta"):
             st.button("התחילו שאלון ללקוח חדש ←", on_click=go, args=(INTAKE,))
         how_it_works()
-    for m in st.session_state.messages:
-        render_message(m)
+    shown: set[str] = set()
+    for n, m in enumerate(st.session_state.messages):
+        render_message(m, shown, n)
 
     # Requirement 2: example questions.
     clicked = None
@@ -469,7 +478,8 @@ def chat_page() -> None:
         history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
         with st.spinner("הסוכן מנתח..."):
             try:
-                r = agent.run_agent(history, model=model, fallback=True)
+                earlier = [s for m in st.session_state.messages for s in m.get("steps", [])]
+                r = agent.run_agent(history, model=model, fallback=True, earlier_steps=earlier)
             except Exception:  # never show a traceback
                 r = {"answer": "אירעה תקלה לא צפויה. נסו שוב או בחרו מודל אחר.", "steps": [],
                      "error": "unexpected", "pending_action": None}
