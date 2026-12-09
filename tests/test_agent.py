@@ -290,3 +290,13 @@ def test_no_earlier_section_without_results():
     fake = FakeClient([reply("תשובה")])
     agent.run_agent(history(), client=fake, model="m")
     assert "## Earlier tool results" not in fake.requests[0]["messages"][0]["content"]
+
+
+def test_name_lookup_with_several_matches_returns_candidates_to_the_model():
+    first = tools._read_csv("clients.csv")[0]["full_name"].split()[0]
+    fake = FakeClient([reply(calls=[tool_call("get_client_profile", {"full_name": first})]),
+                       reply("למי התכוונת?")])
+    r = agent.run_agent(history(), client=fake, model="m")
+    result = r["steps"][0]["result"]
+    assert result["error"].startswith("clarify") and len(result["candidates"]) > 1
+    assert r["answer"] == "למי התכוונת?"
