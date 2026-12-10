@@ -19,6 +19,7 @@ NOTE_MAX_LEN = 300
 PTI_CHART_YEARS = 10   # pti_by_year covers years 0..10 (or the term, if shorter)
 CPI_ASSUMPTION = 0.02  # stated assumption for total cost of CPI-linked tracks, not a forecast
 EARLY_REPAY_SHIFT_YEARS = 7
+MAX_AGE_AT_END = 85    # common bank policy (not Directive 329): the loan ends by this age
 
 OUTLOOK_GROWTH = {"down": -0.03, "stable": 0.0, "moderate_up": 0.04, "strong_up": 0.10}
 ORDER = ["conservative", "balanced", "flexible"]
@@ -33,8 +34,9 @@ ALT_LABELS_HE = {"conservative": "שמרנית", "balanced": "מאוזנת", "fl
 
 INT_FIELDS = ("client_id", "age", "earners", "children", "seniority_years", "net_income",
               "equity", "property_price", "loan_amount", "goal_years", "goal_max_payment",
-              "goal_early_repay_year", "goal_low_cpi")
-OPTIONAL_FIELDS = ("goal_max_payment", "goal_early_repay_year", "goal_low_cpi", "plans_text")
+              "goal_early_repay_year", "goal_low_cpi", "monthly_obligations")
+OPTIONAL_FIELDS = ("goal_max_payment", "goal_early_repay_year", "goal_low_cpi", "plans_text",
+                   "monthly_obligations")
 
 
 # ---------- data access ----------
@@ -55,6 +57,24 @@ def _tracks() -> dict[str, dict]:
         }
         for row in _read_csv("tracks.csv")
     }
+
+
+def _rate_table() -> list[dict]:
+    """Rows of data/rates.csv; an empty list when the file is missing (base rates are used)."""
+    try:
+        rows = _read_csv("rates.csv")
+    except FileNotFoundError:
+        return []
+    return [{"track": r["track"], "ltv_max": float(r["ltv_max"]), "years_max": int(r["years_max"]),
+             "annual_rate": float(r["annual_rate"])} for r in rows]
+
+
+def track_rate(track: str, ltv: float, years: int, table: list[dict], base_rate: float) -> float:
+    """Rate of `track` for this LTV and term: the first table row whose brackets contain both
+    (smallest ltv_max, then smallest years_max). Falls back to the track's base rate."""
+    rows = sorted((r for r in table if r["track"] == track and ltv <= r["ltv_max"] + 1e-9
+                   and years <= r["years_max"]), key=lambda r: (r["ltv_max"], r["years_max"]))
+    return rows[0]["annual_rate"] if rows else base_rate
 
 
 def _growth() -> dict[str, dict]:
@@ -189,6 +209,7 @@ def get_client_profile(client_id: int | None = None, full_name: str | None = Non
         if value == "" and key not in OPTIONAL_FIELDS:
             missing.append(key)
     profile["goal_low_cpi"] = bool(profile.get("goal_low_cpi"))
+    profile["monthly_obligations"] = profile.get("monthly_obligations") or 0
     growth = _growth()
     profile["occupation_known"] = profile["occupation"] in growth
     profile["occupation_he"] = growth.get(profile["occupation"], {}).get("label_he")
@@ -246,7 +267,7 @@ def _apply_cpi_cap(shares: dict, tracks: dict, cap) -> dict:
 
 
 def _build_alternative(name, shares, tracks, loan, years, incomes,
-                       rate_shock, early_repay_year, max_payment) -> dict:
+                       rate_shock, early_repay_year, max_payment, obligations: int = 0) -> dict:
     income_now, income_5y = incomes[0], incomes[5]
     amounts = {t: round(loan * s) for t, s in shares.items()}
     amounts["fixed_unlinked"] += loan - sum(amounts.values())  # rounding remainder
@@ -271,9 +292,10 @@ def _build_alternative(name, shares, tracks, loan, years, incomes,
     variable_share = sum(a for t, a in amounts.items() if tracks[t]["is_variable"]) / loan
     cpi_share = sum(a for t, a in amounts.items() if tracks[t]["is_cpi_linked"]) / loan
     payment_now = round(pay_now)
-    pti_now = pay_now / income_now
-    pti_5y = (pay_now if years > 5 else 0.0) / income_5y  # a loan of 5 years or less is repaid by then
-    pti_shock = pay_shock / income_now
+    # PTI counts the client's other monthly loan payments too (assumed constant over the term).
+    pti_now = (pay_now + obligations) / income_now
+    pti_5y = ((pay_now if years > 5 else 0.0) + obligations) / income_5y  # a loan of 5 years or less is repaid by then
+    pti_shock = (pay_shock + obligations) / income_now
     return {
         "name": name,
         "label_he": ALT_LABELS_HE[name],
@@ -283,7 +305,7 @@ def _build_alternative(name, shares, tracks, loan, years, incomes,
         "pti_now": round(pti_now, 4),
         "pti_in_5_years": round(pti_5y, 4),
         "pti_after_shock": round(pti_shock, 4),
-        "pti_by_year": [{"year": y, "pti": round((pay_now if y < years else 0.0) / incomes[y], 4)}
+        "pti_by_year": [{"year": y, "pti": round(((pay_now if y < years else 0.0) + obligations) / incomes[y], 4)}
                         for y in range(min(PTI_CHART_YEARS, years) + 1)],
         "total_interest": round(interest),
         "variable_share": round(variable_share, 4),
@@ -355,6 +377,15 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         return {"error": f"LTV is {ltv:.0%}, above the {ltv_limit:.0%} limit for a {dwelling} dwelling; "
                          f"no mix is allowed for this loan amount",
                 "ltv": round(ltv, 4), "ltv_limit": ltv_limit}
+    age = profile.get("age")
+    age_at_end = age + years if age is not None else None
+    if age_at_end is not None and age_at_end > MAX_AGE_AT_END:
+        max_years = MAX_AGE_AT_END - age
+        return {"error": f"the client would be {age_at_end} at the end of the loan, above the "
+                         f"age-{MAX_AGE_AT_END} limit; the longest term allowed is {max_years} years",
+                "age_at_end": age_at_end, "max_age_at_end": MAX_AGE_AT_END,
+                "max_years": max(max_years, 0)}
+    obligations = profile["monthly_obligations"]
 
     income = project_income(client_id, PTI_CHART_YEARS, outlook)
     if "error" in income:
@@ -362,9 +393,12 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
     incomes = [row["net_income"] for row in income["incomes"]]
 
     tracks = _tracks()
+    table = _rate_table()
+    for t, info in tracks.items():  # rate for this client's LTV and term (data/rates.csv)
+        info["annual_rate"] = track_rate(t, ltv, years, table, info["annual_rate"])
     alternatives = [
         _build_alternative(name, _apply_cpi_cap(shares, tracks, max_cpi_share), tracks, loan, years,
-                           incomes, rate_shock, early_repay_year, max_payment)
+                           incomes, rate_shock, early_repay_year, max_payment, obligations)
         for name, shares in TEMPLATES.items()
     ]
     cheapest = min(alternatives, key=lambda a: a["total_interest"])["name"]
@@ -382,6 +416,9 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         "years": years,
         "ltv": round(ltv, 4),
         "dwelling_type": dwelling,
+        "age_at_end": age_at_end,
+        "monthly_obligations": obligations,
+        "rates": {t: info["annual_rate"] for t, info in tracks.items()},
         "net_income_now": incomes[0],
         "net_income_in_5_years": incomes[5],
         "income_outlook": outlook,
@@ -395,6 +432,28 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         "recommended": recommended,
         "reason": reason,
     }
+
+
+# ---------- amortization schedule (used by the UI, not an agent tool) ----------
+
+def amortization_schedule(alternative: dict, years: int) -> list[dict]:
+    """Yearly Spitzer schedule of one build_mix alternative at today's rates, without CPI:
+    payments, interest, principal and the balance left at the end of each year."""
+    rows = []
+    for y in range(1, years + 1):
+        paid = interest = 0.0
+        balance = 0.0
+        for t in alternative["tracks"]:
+            amount, rate = t["amount"], t["annual_rate"]
+            start = remaining_balance(amount, rate, years, y - 1)
+            end = remaining_balance(amount, rate, years, y)
+            year_paid = monthly_payment(amount, rate, years) * 12
+            paid += year_paid
+            interest += year_paid - (start - end)
+            balance += end
+        rows.append({"year": y, "paid": round(paid), "interest": round(interest),
+                     "principal": round(paid - interest), "balance": round(balance)})
+    return rows
 
 
 # ---------- tool 4 (write action: call only after the advisor confirms) ----------

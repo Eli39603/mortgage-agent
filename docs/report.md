@@ -112,6 +112,12 @@ After the evaluation, `get_client_profile` also accepts `full_name` (several mat
 candidates and the agent asks which client was meant), with one prompt line for it. The
 evaluated behavior for questions with a client number is unchanged; the name lookup is covered
 by unit tests, not by the evaluation set.
+Also after the evaluation, for an advisor's daily work: rates now come from a rate table by
+loan-to-value and term, PTI counts the client's other monthly loan payments, a loan may not
+end after age 85, and the app adds a yearly repayment schedule, a client PDF, client editing,
+proposal history and a rate-table editor. No evaluation question changed its expected
+recommendation, and re-scoring the saved runs with the new tools gives the same 34/40 and 31/40.
+These rules are covered by unit tests, not by the evaluation set.
 
 **Budget.** M ≈ 2.8 model calls per question (measured), so R·M ≈ 110 requests per model.
 The OpenRouter free tier allows N_day = 50 requests per day per account, so one run would take

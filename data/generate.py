@@ -26,6 +26,24 @@ TRACKS = [
     ("variable_5y_linked", 0.0350, 1, 1, 0.010, "משתנה כל 5 שנים צמודה"),
 ]
 
+# Rate table (data/rates.csv): the rate of each track by loan-to-value and term bracket.
+# Synthetic spreads over the base rate above: a higher LTV costs more for every track, and a
+# longer term costs more for the fixed tracks (the bank commits to the rate for longer).
+# The advisor updates data/rates.csv by hand when bank rates change.
+LTV_SPREADS = [(0.45, -0.0010), (0.60, 0.0000), (0.75, 0.0015)]     # (ltv_max, spread)
+YEARS_SPREADS = [(15, -0.0020), (25, 0.0000), (30, 0.0020)]         # (years_max, spread)
+TERM_SENSITIVE = {"fixed_unlinked", "fixed_cpi_linked"}             # variable tracks: LTV only
+
+
+def rate_rows() -> list[tuple]:
+    rows = []
+    for track, base, *_rest in TRACKS:
+        for ltv_max, ltv_spread in LTV_SPREADS:
+            for years_max, years_spread in YEARS_SPREADS:
+                spread = ltv_spread + (years_spread if track in TERM_SENSITIVE else 0.0)
+                rows.append((track, ltv_max, years_max, round(base + spread, 4)))
+    return rows
+
 # Synthetic real annual growth of net income by occupation / field of study.
 # base_income: typical net monthly income of one earner (ILS) used for random clients.
 OCCUPATIONS = [
@@ -46,7 +64,7 @@ OCCUPATIONS = [
 
 CLIENT_FIELDS = [
     "client_id", "full_name", "age", "earners", "children", "occupation", "employment_type",
-    "seniority_years", "net_income", "income_outlook", "property_price", "equity",
+    "seniority_years", "net_income", "monthly_obligations", "income_outlook", "property_price", "equity",
     "loan_amount", "dwelling_type", "goal_years", "goal_max_payment",
     "goal_early_repay_year", "volatility_tolerance", "goal_low_cpi", "plans_text",
 ]
@@ -209,6 +227,7 @@ def build_clients(rng: random.Random) -> list[dict]:
     while len(clients) < N_RANDOM_CLIENTS + len(ANCHOR_CLIENTS):
         client = anchors.get(client_id) or random_client(rng, client_id)
         client["loan_amount"] = client["property_price"] - client["equity"]
+        client.setdefault("monthly_obligations", 0)  # no rng call: the other answers stay the same
         clients.append(client)
         client_id += 1
     return clients
@@ -229,6 +248,7 @@ def main() -> None:
     write_csv(DATA_DIR / "tracks.csv",
               ["track", "annual_rate", "is_variable", "is_cpi_linked", "prepay_fee", "label_he"],
               TRACKS)
+    write_csv(DATA_DIR / "rates.csv", ["track", "ltv_max", "years_max", "annual_rate"], rate_rows())
     write_csv(DATA_DIR / "income_growth.csv",
               ["occupation", "annual_growth", "label_he"],
               [(o, g, label) for o, g, _base, label in OCCUPATIONS])
