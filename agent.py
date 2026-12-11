@@ -56,6 +56,9 @@ flexible). The tools compute a risk profile and recommend one. The advisor decid
 
 ## Constraints
 - Always read the questionnaire first (get_client_profile), then call build_mix.
+- No client number in the question: call get_client_profile with full_name. If it returns
+  `candidates`, do not analyze anyone: list them (name, number, age) and ask which one the
+  advisor meant. Then use the client_id of the chosen client.
 - Read `plans_text` carefully. If it states something that the structured answers do not,
   pass it to build_mix: an early repayment -> early_repay_year; an expected income drop or
   rise -> income_outlook ("down", "stable", "moderate_up", "strong_up"); a deadline to finish
@@ -91,10 +94,13 @@ the client number next to the name).
 TOOL_SCHEMAS = [
     {"type": "function", "function": {
         "name": "get_client_profile",
-        "description": "Read one client's questionnaire, including the free-text plans_text.",
+        "description": ("Read one client's questionnaire, including the free-text plans_text. "
+                        "Give client_id, or full_name when the advisor names the client without a number. "
+                        "If several clients match the name, the result lists `candidates`."),
         "parameters": {"type": "object", "properties": {
-            "client_id": {"type": "integer", "description": "Client id, e.g. 104"}},
-            "required": ["client_id"]}}},
+            "client_id": {"type": "integer", "description": "Client id, e.g. 104"},
+            "full_name": {"type": "string", "description": "Client name as the advisor wrote it, when no id is given"}},
+            "required": []}}},
     {"type": "function", "function": {
         "name": "project_income",
         "description": "Projected net monthly income per year (year 0 = today) by the client's occupation growth.",

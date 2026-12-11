@@ -422,3 +422,47 @@ def test_pti_after_the_loan_ends_is_zero(years):
 def test_early_repay_after_the_loan_ends_is_error():
     assert "error" in tools.build_mix(104, years=10, early_repay_year=10)
     assert "error" not in tools.build_mix(104, years=10, early_repay_year=9)
+
+
+# ---------- get_client_profile by name ----------
+
+def test_profile_by_full_name_normal():
+    p = tools.get_client_profile(full_name="דוד רוזן")
+    assert p["client_id"] == 104
+
+
+def test_profile_by_name_ignores_extra_spaces():
+    assert tools.get_client_profile(full_name="  דוד   רוזן ")["client_id"] == 104
+
+
+def test_profile_by_name_unknown():
+    assert "error" in tools.get_client_profile(full_name="אין כזה לקוח")
+
+
+@pytest.mark.parametrize("bad", ["", "   ", None, 5])
+def test_profile_by_name_invalid(bad):
+    assert "error" in tools.get_client_profile(full_name=bad)
+
+
+def test_profile_by_ambiguous_name_asks_to_clarify():
+    rows = tools._read_csv("clients.csv")
+    first = rows[0]["full_name"].split()[0]
+    expected = {int(r["client_id"]) for r in rows if first in r["full_name"].split()}
+    assert len(expected) > 1  # the data has repeated first names
+    r = tools.get_client_profile(full_name=first)
+    assert r["error"].startswith("clarify")
+    assert {c["client_id"] for c in r["candidates"]} == expected
+
+
+def test_find_by_name_exact_match_wins_over_partial():
+    rows = [{"full_name": "דנה כהן"}, {"full_name": "דנה כהן לוי"}]
+    assert tools.find_clients_by_name(rows, "דנה כהן") == [rows[0]]
+
+
+def test_find_by_name_same_full_name_twice_returns_both():
+    rows = [{"full_name": "דנה כהן"}, {"full_name": "דנה  כהן"}]
+    assert tools.find_clients_by_name(rows, "דנה כהן") == rows
+
+
+def test_profile_client_id_wins_over_name():
+    assert tools.get_client_profile(104, full_name="שם אחר")["client_id"] == 104
