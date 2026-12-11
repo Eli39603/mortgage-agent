@@ -23,8 +23,11 @@ EXAMPLES = [
 ]
 MARKS = {"ok": "✔", "warn": "⚠", "fail": "✘", None: ""}
 ALT_LABEL = tools.ALT_LABELS_HE
-CHAT, INTAKE, CLIENTS = "💬 ייעוץ", "📝 לקוח חדש", "👥 לקוחות"
-NAV_KEYS = {CHAT: "nav_chat", INTAKE: "nav_intake", CLIENTS: "nav_clients"}
+CHAT, INTAKE, CLIENTS, RATES = "💬 ייעוץ", "📝 לקוח חדש", "👥 לקוחות", "📈 ריביות"
+NAV = [(CHAT, "nav_chat", "דף הבית", ":material/home:"), (CLIENTS, "nav_clients", "לקוחות", ":material/group:"),
+       (INTAKE, "nav_intake", "לקוח חדש", ":material/person_add:"),
+       (RATES, "nav_rates", "טבלת ריביות", ":material/percent:")]
+NAV_KEYS = {mode: key for mode, key, _label, _icon in NAV}
 
 OCCUPATIONS = {row["label_he"]: occ for occ, row in tools._growth().items()}
 OUTLOOK_HE = {"down": "ירידה", "stable": "יציבה", "moderate_up": "עלייה מתונה", "strong_up": "עלייה חדה"}
@@ -34,91 +37,80 @@ DWELLING_HE = {"sole": "דירה יחידה", "replacement": "דירה חלופ�
 
 st.set_page_config(page_title="יועץ תמהיל משכנתא", page_icon="🏠", layout="wide")
 
-# Requirement 8: Hebrew, right-to-left. Plus the visual style: light landing-page look,
-# navy text, green accent, amber call-to-action, large rounded cards.
+# Requirement 8: Hebrew, right-to-left. Visual style: a work tool for the advisor, not a landing page:
+# navigation in a sidebar on the right, a teal title bar per screen, summary tiles, dense tables.
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Hebrew:wght@400;500;700;800;900&display=swap');
-:root {--navy: #13294B; --green: #13A36B; --amber: #F5B800; --muted: #5B6B7C; --line: #E3EAE6;}
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Hebrew:wght@400;500;700;800&display=swap');
+:root {--teal: #0F6E56; --teal-dark: #085041; --teal-light: #E1F5EE; --navy: #1F2D3D; --muted: #5B6B7C; --line: #E1E6E4;}
 html, body, .stApp, .stApp p, .stApp div, .stApp li, .stApp label, .stApp button, .stApp input, .stApp textarea,
-.stApp h1, .stApp h2, .stApp h3, .stApp span:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded)
+.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp span:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded)
 {font-family: 'Noto Sans Hebrew', 'Segoe UI', Arial, sans-serif !important;}
-.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stPopoverBody"] {direction: rtl; text-align: right;}
+.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stSidebar"] {direction: rtl; text-align: right;}
 [data-testid="stTable"], [data-testid="stDataFrame"], [data-testid="stVegaLiteChart"], pre, code {direction: ltr;}
-.stApp {background: radial-gradient(1200px 500px at 50% -120px, #E7F6EE 0%, #F8FBF9 55%, #FFFFFF 100%);}
+.stApp {background: #F3F5F4;}
 #MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display: none !important;}
 header[data-testid="stHeader"] {background: transparent;}
-.block-container {padding-top: 3.2rem; max-width: 1120px;}
-[data-testid="stBottomBlockContainer"] {max-width: 1120px; margin: 0 auto; padding-left: 5rem; padding-right: 5rem;}
-.stButton button {border-radius: 14px; font-weight: 600;}
+.block-container {padding-top: 1.6rem; max-width: 1200px;}
+[data-testid="stBottomBlockContainer"] {max-width: 1200px; margin: 0 auto;}
+.stButton button, .stDownloadButton button {border-radius: 8px; font-weight: 600;}
+.stTabs [data-baseweb="tab-list"] {direction: rtl;}
+.stTabs [aria-selected="true"] {color: var(--teal) !important;}
+.stTabs [data-baseweb="tab-highlight"] {background-color: var(--teal) !important;}
 
-/* top bar */
-.brand {font-weight: 900; font-size: 1.6rem; color: var(--navy); letter-spacing: -.5px;}
-.brand span {color: var(--green);}
-.brand small {display: block; font-weight: 500; font-size: .8rem; color: var(--muted); letter-spacing: 0;}
-.topline {border-bottom: 1px solid var(--line); margin: 6px 0 10px 0;}
-
-/* navigation links */
-.st-key-nav_chat, .st-key-nav_intake, .st-key-nav_clients {display: flex; align-items: center; justify-content: center;}
-.st-key-nav_chat button, .st-key-nav_intake button, .st-key-nav_clients button {
-    background: transparent !important; border: none !important; box-shadow: none !important;
-    border-bottom: 2px solid transparent !important; border-radius: 0 !important; color: var(--navy) !important;
-    font-weight: 600 !important; font-size: 1rem !important; padding: 6px 2px !important; min-height: 0 !important;}
-.st-key-nav_chat button:hover, .st-key-nav_intake button:hover, .st-key-nav_clients button:hover {color: var(--green) !important;}
+/* sidebar on the right */
+[data-testid="stAppViewContainer"] {flex-direction: row-reverse;}
+section[data-testid="stSidebar"] {background: #FFFFFF; border-left: 1px solid var(--line); border-right: none;}
+section[data-testid="stSidebar"] .block-container, [data-testid="stSidebarContent"] {padding-top: 0;}
+.side-brand {background: var(--teal-dark); color: #E1F5EE; margin: 0 -1rem 10px -1rem; padding: 18px 18px 14px 18px;}
+.side-brand b {font-size: 1.35rem; font-weight: 800; color: #FFFFFF;}
+.side-brand small {display: block; color: #9FE1CB; font-size: .8rem;}
+[class*="st-key-nav_"] button {width: 100%; justify-content: flex-start; background: transparent !important;
+    border: none !important; box-shadow: none !important; color: var(--navy) !important; font-weight: 500 !important;
+    padding: 8px 10px !important; border-radius: 8px !important;}
+[class*="st-key-nav_"] button > div {justify-content: flex-start; width: 100%;}
+[data-testid="stSidebarUserContent"] {padding-top: 0;}
+[data-testid="stSidebarHeader"] {height: 2.2rem; min-height: 0; padding-top: .4rem; padding-bottom: 0;}
+[class*="st-key-nav_"] button:hover {background: #F1F5F3 !important; color: var(--teal) !important;}
 .st-key-back button {color: var(--muted) !important; padding: 0 !important; min-height: 0 !important;}
-.st-key-back button:hover {color: var(--green) !important;}
+.st-key-back button:hover {color: var(--teal) !important;}
 
-/* hero */
-.hero {position: relative; text-align: center; padding: 46px 20px 22px 20px; overflow: hidden;}
-.hero .wave {position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0;}
-.hero-in {position: relative; z-index: 1;}
-.hero .kicker {display: inline-block; background: #fff; border: 1px solid var(--line); color: var(--muted);
-               border-radius: 999px; padding: 4px 16px; font-size: .9rem; margin-bottom: 14px;}
-.hero .h {font-size: 3rem; font-weight: 900; line-height: 1.15; color: var(--navy); margin: 0; padding: 0;}
-.hero .h span {color: var(--green);}
-.hero p {font-size: 1.2rem; color: #33475B; max-width: 680px; margin: 16px auto 0 auto; line-height: 1.6;}
-.hero.small {padding: 26px 20px 10px 20px;}
-.hero.small .h {font-size: 2.2rem;}
-.st-key-cta {display: flex; align-items: center; justify-content: center; margin: 8px 0 30px 0;}
-.st-key-cta button {background: var(--amber) !important; color: var(--navy) !important; border: none !important;
-                    border-radius: 999px !important; font-weight: 800 !important; font-size: 1.15rem !important;
-                    padding: .85rem 2.6rem !important; box-shadow: 0 10px 24px rgba(245,184,0,.35);}
-.st-key-cta button:hover {filter: brightness(.96); transform: translateY(-1px);}
-
-/* how it works */
-.section {font-weight: 800; color: var(--navy); font-size: 1.45rem; margin: 26px 0 12px 0; text-align: center;}
-.section span {color: var(--green);}
-.steps {display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 10px;}
-.step {background: #fff; border-radius: 24px; padding: 24px 22px; box-shadow: 0 8px 28px rgba(19,41,75,.07);
-       border: 1px solid var(--line); text-align: center;}
-.step .num {width: 44px; height: 44px; border-radius: 50%; background: #E7F6EE; color: var(--green);
-            font-weight: 900; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; margin: 0 auto 10px auto;}
-.step .t {font-size: 1.15rem; font-weight: 800; color: var(--navy); margin: 0 0 6px 0;}
-.step p {color: var(--muted); font-size: .95rem; margin: 0 auto; line-height: 1.5; max-width: 260px; text-align: center;}
-@media (max-width: 800px) {.steps {grid-template-columns: 1fr;} .hero .h {font-size: 2.1rem;}}
+/* title bar + summary tiles */
+.pagebar {background: var(--teal); color: #FFFFFF; border-radius: 10px; padding: 12px 18px; margin: 0 0 14px 0;
+          display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;}
+.pagebar b {font-size: 1.25rem; font-weight: 700;}
+.pagebar small {color: #E1F5EE; font-size: .9rem;}
+.tiles {display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 12px 0;}
+.tile {background: #FFFFFF; border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px;}
+.tile .l {font-size: .8rem; color: var(--muted);}
+.tile .v {font-size: 1.3rem; font-weight: 700; color: var(--navy); direction: ltr; text-align: right;}
+.tile.good {background: var(--teal-light); border-color: #9FE1CB;} .tile.good .v {color: var(--teal-dark);}
+.tile.warn {background: #FAEEDA; border-color: #FAC775;} .tile.warn .v {color: #633806;}
+.tile.bad {background: #FCEBEB; border-color: #F7C1C1;} .tile.bad .v {color: #791F1F;}
+.tiles.compact {grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px;}
+.tiles.compact .tile {padding: 6px 10px;} .tiles.compact .tile .v {font-size: .95rem; direction: rtl;}
+.section {font-weight: 700; color: var(--navy); font-size: 1.1rem; margin: 18px 0 8px 0;}
 
 /* alternative cards */
-.card {background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 20px 22px;
-       box-shadow: 0 8px 28px rgba(19,41,75,.07); height: 100%;}
-.card.rec {border: 2px solid var(--green); box-shadow: 0 12px 30px rgba(19,163,107,.18);}
-.card .head {display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;}
-.card .name {font-weight: 800; font-size: 1.2rem; color: var(--navy);}
-.card .badge {background: var(--green); color: #fff; border-radius: 999px; padding: 2px 12px; font-size: .8rem;}
-.card .badge.bad {background: #B42318;}
-.card .pay {font-size: 2rem; font-weight: 900; color: var(--navy); margin: 4px 0 0 0;}
-.card .pay-sub {color: var(--muted); font-size: .85rem; margin-bottom: 10px;}
-.card .row {display: flex; justify-content: space-between; border-top: 1px solid #EEF2EF; padding: 7px 0; font-size: .95rem;}
+.card {background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; height: 100%;}
+.card.rec {border: 2px solid var(--teal);}
+.card .head {display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;}
+.card .name {font-weight: 700; font-size: 1.05rem; color: var(--navy);}
+.card .badge {background: var(--teal); color: #fff; border-radius: 6px; padding: 1px 10px; font-size: .78rem;}
+.card .badge.bad {background: #A32D2D;}
+.card .pay {font-size: 1.6rem; font-weight: 800; color: var(--navy); margin: 2px 0 0 0;}
+.card .pay-sub {color: var(--muted); font-size: .8rem; margin-bottom: 8px;}
+.card .row {display: flex; justify-content: space-between; border-top: 1px solid #EEF2EF; padding: 6px 0; font-size: .9rem;}
 .card .row .v {font-weight: 700; direction: ltr;}
-.ok {color: #12805C;} .warn {color: #B54708;} .fail {color: #B42318;}
+.ok {color: #0F6E56;} .warn {color: #854F0B;} .fail {color: #A32D2D;}
 
 /* questionnaire */
-.qsection {font-weight: 800; color: var(--navy); font-size: 1.1rem; margin: 18px 0 8px 0;}
-div[data-testid="stForm"] {background: #fff; border-radius: 24px; border: 1px solid var(--line);
-                           padding: 10px 26px 20px 26px; box-shadow: 0 8px 28px rgba(19,41,75,.06);}
+.qsection {font-weight: 700; color: var(--teal-dark); font-size: 1.05rem; margin: 16px 0 6px 0;}
+div[data-testid="stForm"] {background: #fff; border-radius: 10px; border: 1px solid var(--line); padding: 8px 22px 18px 22px;}
 
-.app-footer {margin-top: 48px; padding: 18px 0 6px 0; border-top: 1px solid var(--line); color: var(--muted);
-             font-size: .85rem; text-align: center; line-height: 1.7;}
-.app-footer a {color: var(--green); font-weight: 600;}
+.app-footer {margin-top: 40px; padding: 14px 0 6px 0; border-top: 1px solid var(--line); color: var(--muted);
+             font-size: .8rem; text-align: center; line-height: 1.7;}
+.app-footer a {color: var(--teal); font-weight: 600;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -154,55 +146,45 @@ def back() -> None:
 if st.session_state.get("switch_to"):
     go(st.session_state.pop("switch_to"))
 
-# Site-style navigation: plain text links, the current screen in green with an underline.
-# Settings (requirement 6: model picker; requirement 1: "new conversation") sit in a popover in
-# the top bar instead of a sidebar: a popover closes by itself, a sidebar stays open once opened.
-active = NAV_KEYS[st.session_state.mode]
-top = st.columns([4.4, 1, 1, 1, 1.2], vertical_alignment="center")
-with top[4].popover("הגדרות", icon=":material/settings:", type="tertiary"):
+# Navigation in a sidebar on the right, like an internal work system. The sidebar also holds the
+# settings (requirement 6: model picker in the sidebar; requirement 1: "new conversation").
+with st.sidebar:
+    st.markdown('<div class="side-brand"><b>MixAdvisor</b><small>כלי עבודה ליועצי משכנתאות</small></div>',
+                unsafe_allow_html=True)
+    active = NAV_KEYS[st.session_state.mode]
+    st.markdown(f"<style>section[data-testid=\"stSidebar\"] .st-key-{active} button {{background: var(--teal-light) !important; "
+                f"color: var(--teal-dark) !important; font-weight: 700 !important;}}</style>", unsafe_allow_html=True)
+    for mode, key, label, icon in NAV:
+        st.button(label, key=key, icon=icon, on_click=go, args=(mode,), type="tertiary", use_container_width=True)
+    st.divider()
     st.selectbox("מודל", list(agent.MODELS), key="model")
-    if st.button("🆕 שיחה חדשה", use_container_width=True):
+    if st.button("שיחה חדשה", icon=":material/refresh:", use_container_width=True):
         new_conversation()
         st.session_state.mode = CHAT
         st.session_state.nav_history = []
         st.rerun()
     st.caption("אם המודל שנבחר הגיע למגבלת הבקשות, עונה אוטומטית המודל הבא ברשימה.")
-    st.caption("האפליקציה רצה בשכבה חינמית: אחרי זמן ללא שימוש היא נרדמת, "
-               "והטעינה הראשונה עשויה לקחת כדקה.")
+    st.caption("האפליקציה רצה בשכבה חינמית: אחרי זמן ללא שימוש היא נרדמת, והטעינה הראשונה עשויה לקחת כדקה.")
 model = st.session_state.model
-top[0].markdown(f"<style>.st-key-{active} button {{color: var(--green) !important; "
-                f"border-bottom: 2px solid var(--green) !important;}}</style>"
-                '<div class="brand">Mix<span>Advisor</span><small>כלי עזר ליועצי משכנתאות</small></div>',
-                unsafe_allow_html=True)
-top[1].button("דף הבית", key="nav_chat", on_click=go, args=(CHAT,), type="tertiary")
-top[2].button("לקוח חדש", key="nav_intake", on_click=go, args=(INTAKE,), type="tertiary")
-top[3].button("לקוחות", key="nav_clients", on_click=go, args=(CLIENTS,), type="tertiary")
-st.markdown('<div class="topline"></div>', unsafe_allow_html=True)
 if st.session_state.mode != CHAT or st.session_state.nav_history:
     st.button("→ חזרה", key="back", on_click=back, type="tertiary")
 
-WAVE = ('<svg class="wave" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">'
-        '<path d="M0,230 C160,90 300,70 430,170 C560,270 700,280 840,150 C960,40 1080,60 1200,110" '
-        'fill="none" stroke="#13A36B" stroke-width="2" opacity=".35"/>'
-        '<circle cx="330" cy="98" r="7" fill="#F5B800"/><circle cx="905" cy="88" r="7" fill="#F5B800"/></svg>')
+def page_header(title: str, subtitle: str = "") -> None:
+    """Teal title bar: which screen the advisor is on."""
+    st.markdown(f'<div class="pagebar"><b>{title}</b><small>{subtitle}</small></div>', unsafe_allow_html=True)
 
 
-def hero(kicker: str, dark: str, accent: str, text: str, small: bool = False) -> None:
-    kicker_html = f'<div class="kicker">{kicker}</div>' if kicker else ""
-    st.markdown(f'<div class="hero{" small" if small else ""}">{WAVE}<div class="hero-in">'
-                f'{kicker_html}<div class="h">{dark}<br><span>{accent}</span></div>'
-                f'{f"<p>{text}</p>" if text else ""}</div></div>', unsafe_allow_html=True)
+def tiles(items: list[tuple], compact: bool = False) -> None:
+    """Summary tiles: (label, value) or (label, value, "good" / "warn" / "bad")."""
+    html = "".join(f'<div class="tile {t[2] if len(t) > 2 else ""}"><div class="l">{t[0]}</div>'
+                   f'<div class="v">{t[1]}</div></div>' for t in items)
+    st.markdown(f'<div class="tiles{" compact" if compact else ""}">{html}</div>', unsafe_allow_html=True)
 
 
-STEPS = [("1", "שאלון", "ממלאים עם הלקוח הכנסה, משפחה, הנכס, מטרות ותוכניות בטקסט חופשי."),
-         ("2", "ניתוח", "הסוכן קורא את השאלון, כולל התוכניות, ומחשב פרופיל סיכון וצפי הכנסה."),
-         ("3", "3 חלופות והמלצה", "שמרנית, מאוזנת וגמישה, בדיקה מול כללי בנק ישראל והמלצה מנומקת.")]
-
-
-def how_it_works() -> None:
-    cards = "".join(f'<div class="step"><div class="num">{n}</div><div class="t">{t}</div><p>{d}</p></div>' for n, t, d in STEPS)
-    st.markdown(f'<div class="section">איך זה <span>עובד?</span></div><div class="steps">{cards}</div>',
-                unsafe_allow_html=True)
+def pti_level(pti: float | None) -> str:
+    if pti is None:
+        return "bad"
+    return "good" if pti <= tools.PTI_OK else "warn" if pti <= tools.PTI_MAX else "bad"
 
 
 # ---------- questionnaire for a new client ----------
@@ -284,8 +266,7 @@ def questionnaire_form(form_key: str, d: dict | None = None) -> dict | None:
 
 
 def intake_page() -> None:
-    hero("שאלון ללקוח חדש", "ממלאים יחד עם הלקוח,", "והסוכן עושה את השאר.",
-         "אחרי האישור הסוכן מנתח את התשובות, כולל התוכניות שהלקוח כתב, וממליץ על תמהיל.", small=True)
+    page_header("לקוח חדש", "ממלאים יחד עם הלקוח. אחרי האישור אפשר לנתח אותו מיד.")
     st.warning("זו סימולציה אקדמית ומה שנשמר גלוי לכל המשתמשים באתר. "
                "אין להזין שם אמיתי, תעודת זהות או פרטים פיננסיים אמיתיים.", icon="⚠️")
     answers = questionnaire_form("intake")
@@ -325,12 +306,11 @@ def intake_page() -> None:
 
 # ---------- existing clients ----------
 def clients_page() -> None:
+    page_header("לקוחות", "חיפוש לפי שם או מספר לקוח · בחירת שורה פותחת את כרטיס הלקוח")
     clients_list()
-    rates_editor()
 
 
 def clients_list() -> None:
-    hero("", "הלקוחות", "הקיימים.", "חיפוש לפי שם או מספר לקוח. בחירת שורה מציגה את כל פרטי השאלון.", small=True)
     try:
         rows = tools._read_csv("clients.csv")
     except OSError:
@@ -365,44 +345,64 @@ def clients_list() -> None:
     if "error" in p:
         st.error("לא ניתן לקרוא את פרטי הלקוח.")
         return
-    details = [("גיל", p["age"]), ("מפרנסים", p["earners"]), ("ילדים", p["children"]),
-               ("עיסוק", p["occupation_he"] or p["occupation"]),
-               ("סוג העסקה", EMPLOYMENT_HE.get(p["employment_type"], p["employment_type"])),
-               ("ותק (שנים)", p["seniority_years"]),
-               ("הכנסה נטו", f'₪{p["net_income"]:,}' if p["net_income"] else "חסר"),
-               ("החזרים קיימים", f'₪{p["monthly_obligations"]:,}' if p["monthly_obligations"] else "אין"),
-               ("צפי הכנסה", OUTLOOK_HE.get(p["income_outlook"], p["income_outlook"])),
-               ("מחיר הדירה", f'₪{p["property_price"]:,}' if p["property_price"] else "חסר"),
-               ("הון עצמי", f'₪{p["equity"]:,}' if p["equity"] is not None else "חסר"),
-               ("סכום הלוואה", f'₪{p["loan_amount"]:,}' if p["loan_amount"] else "חסר"),
-               ("סוג הדירה", DWELLING_HE.get(p["dwelling_type"], p["dwelling_type"])),
-               ("תקופה רצויה", f'{p["goal_years"]} שנים' if p["goal_years"] else "לא צוין"),
-               ("החזר מקסימלי", f'₪{p["goal_max_payment"]:,}' if p["goal_max_payment"] else "ללא"),
-               ("פירעון מוקדם", f'בעוד {p["goal_early_repay_year"]} שנים' if p["goal_early_repay_year"] else "ללא"),
-               ("תנודות בהחזר", TOLERANCE_HE.get(p["volatility_tolerance"], p["volatility_tolerance"])),
-               ("חשש מהצמדה למדד", "כן" if p["goal_low_cpi"] else "לא")]
-    chips = "".join(f'<div style="flex:1 1 150px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.04)">'
-                    f'<div style="font-size:.8rem;opacity:.7">{k}</div><div style="font-weight:600">{v}</div></div>'
-                    for k, v in details)
-    with st.container(border=True):
-        st.markdown(f'#### 👤 {p["full_name"]} · לקוח {p["client_id"]}')
-        st.markdown(f'<div style="display:flex;flex-wrap:wrap;gap:8px">{chips}</div>', unsafe_allow_html=True)
+    client_view(p)
+
+
+def client_view(p: dict) -> None:
+    """Client card: summary tiles, then tabs for the questionnaire, the analysis and the history."""
+    cid = p["client_id"]
+    analysis = tools.build_mix(cid)
+    ok = "error" not in analysis
+    rec = next((a for a in analysis.get("alternatives", []) if a["name"] == analysis.get("recommended")), None)
+    page_header(f'{p["full_name"]} · לקוח {cid}', p["occupation_he"] or p["occupation"] or "")
+    tiles([("הכנסה נטו", f'₪{p["net_income"]:,}' if p["net_income"] else "חסר"),
+           ("סכום הלוואה", f'₪{p["loan_amount"]:,}' if p["loan_amount"] else "חסר"),
+           ("שיעור מימון", f'{analysis["ltv"]:.0%}' if analysis.get("ltv") is not None else "—"),
+           ("החלופה המומלצת", ALT_LABEL[rec["name"]] if rec else "אין", "good" if rec else "bad"),
+           ("עומס החזר", f'{rec["pti_now"]:.1%}' if rec else "—", pti_level(rec["pti_now"] if rec else None))])
+
+    details_tab, analysis_tab, history_tab = st.tabs(["פרטי השאלון", "ניתוח ותמהיל", "היסטוריית הצעות"])
+    with details_tab:
+        details = [("גיל", p["age"]), ("מפרנסים", p["earners"]), ("ילדים", p["children"]),
+                   ("עיסוק", p["occupation_he"] or p["occupation"]),
+                   ("סוג העסקה", EMPLOYMENT_HE.get(p["employment_type"], p["employment_type"])),
+                   ("ותק (שנים)", p["seniority_years"]),
+                   ("הכנסה נטו", f'₪{p["net_income"]:,}' if p["net_income"] else "חסר"),
+                   ("החזרים קיימים", f'₪{p["monthly_obligations"]:,}' if p["monthly_obligations"] else "אין"),
+                   ("צפי הכנסה", OUTLOOK_HE.get(p["income_outlook"], p["income_outlook"])),
+                   ("מחיר הדירה", f'₪{p["property_price"]:,}' if p["property_price"] else "חסר"),
+                   ("הון עצמי", f'₪{p["equity"]:,}' if p["equity"] is not None else "חסר"),
+                   ("סוג הדירה", DWELLING_HE.get(p["dwelling_type"], p["dwelling_type"])),
+                   ("תקופה רצויה", f'{p["goal_years"]} שנים' if p["goal_years"] else "לא צוין"),
+                   ("החזר מקסימלי", f'₪{p["goal_max_payment"]:,}' if p["goal_max_payment"] else "ללא"),
+                   ("פירעון מוקדם", f'בעוד {p["goal_early_repay_year"]} שנים' if p["goal_early_repay_year"] else "ללא"),
+                   ("תנודות בהחזר", TOLERANCE_HE.get(p["volatility_tolerance"], p["volatility_tolerance"])),
+                   ("חשש מהצמדה למדד", "כן" if p["goal_low_cpi"] else "לא")]
+        tiles(details, compact=True)
         st.markdown(f'**התוכניות של הלקוח:** {p["plans_text"] or "לא נכתבו"}')
         if p["missing_fields"]:
             st.warning("חסרים בשאלון: " + ", ".join(p["missing_fields"]))
         if intake.age_warning(p):
             st.warning(intake.age_warning(p))
-        c1, c2 = st.columns(2)
-        if c1.button(f'🔍 נתח את {p["full_name"]} (לקוח {p["client_id"]})', use_container_width=True):
-            new_conversation()
-            analyze(p["client_id"], p["full_name"])
-            st.rerun()
-        if c2.button("✏️ עריכת פרטים", key="edit_open", use_container_width=True):
-            st.session_state.edit_client = p["client_id"]
+        if st.button("✏️ עריכת פרטים", key="edit_open"):
+            st.session_state.edit_client = cid
             st.session_state.edit_pending = None
+        if st.session_state.edit_client == cid:
+            edit_client(p)
 
-        history = intake.proposals_for(p["client_id"])
-        st.markdown("**היסטוריית הצעות שנשמרו**")
+    with analysis_tab:
+        if ok:
+            render_mix(analysis, f"c{cid}", card=False)
+            save_from_card(analysis)
+        else:
+            st.error(f'אי אפשר לבנות תמהיל ללקוח הזה: {analysis["error"]}')
+        if st.button(f'💬 שאל את הסוכן על {p["full_name"]}', key="ask_agent", use_container_width=True):
+            new_conversation()
+            analyze(cid, p["full_name"])
+            st.rerun()
+
+    with history_tab:
+        history = intake.proposals_for(cid)
         if history:
             st.dataframe(pd.DataFrame([{
                 "תאריך": h["saved_at"].replace("T", " ")[:16],
@@ -412,13 +412,41 @@ def clients_list() -> None:
         else:
             st.caption("עוד לא נשמרה הצעה ללקוח הזה.")
 
-    if st.session_state.edit_client == p["client_id"]:
-        edit_client(p)
+
+def save_from_card(analysis: dict) -> None:
+    """Save the advisor's choice from the client card (requirement 5: confirm before writing)."""
+    cid = analysis["client_id"]
+    names = [a["name"] for a in analysis["alternatives"]]
+    with st.form(f"save_{cid}"):
+        st.markdown('<div class="qsection">שמירת ההחלטה של היועץ</div>', unsafe_allow_html=True)
+        c1, c2 = st.columns([1, 2])
+        choice = c1.selectbox("החלופה שנבחרה", names, format_func=ALT_LABEL.get,
+                              index=_index(names, analysis.get("recommended")))
+        note = c2.text_input("הערה (עד 300 תווים)", max_chars=tools.NOTE_MAX_LEN)
+        if st.form_submit_button("המשך לאישור"):
+            st.session_state[f"save_pending_{cid}"] = {"alternative": choice, "advisor_note": note}
+    pending = st.session_state.get(f"save_pending_{cid}")
+    if not pending:
+        return
+    st.info(f'לשמור עבור לקוח {cid} את החלופה "{ALT_LABEL[pending["alternative"]]}"'
+            f' עם ההערה: "{pending["advisor_note"]}"?')
+    c1, c2 = st.columns(2)
+    if c1.button("✅ אשר ושמור", key=f"save_ok_{cid}", use_container_width=True):
+        r = tools.save_proposal(cid, pending["alternative"], pending["advisor_note"], analysis=analysis)
+        st.session_state.pop(f"save_pending_{cid}")
+        if r.get("saved"):
+            st.toast("ההצעה נשמרה.")
+        else:
+            st.error(r.get("error", "השמירה נכשלה"))
+        st.rerun()
+    if c2.button("❌ בטל", key=f"save_cancel_{cid}", use_container_width=True):
+        st.session_state.pop(f"save_pending_{cid}")
+        st.rerun()
 
 
 def edit_client(p: dict) -> None:
     """Edit one client's questionnaire; the change is written only after "אשר"."""
-    st.markdown(f'#### ✏️ עריכת הפרטים של {p["full_name"]}')
+    st.markdown(f'<div class="section">עריכת הפרטים של {p["full_name"]}</div>', unsafe_allow_html=True)
     answers = questionnaire_form(f'edit_{p["client_id"]}', p)
     if answers:
         st.session_state.edit_pending = answers
@@ -451,40 +479,58 @@ RATE_COLUMNS = {"track": "מסלול", "ltv_max": "שיעור מימון עד", 
                 "annual_rate": "ריבית שנתית"}
 
 
-def rates_editor() -> None:
-    """The rate table by track, loan-to-value and term. The advisor updates it when bank rates change."""
-    with st.expander("📈 טבלת הריביות (לפי מסלול, שיעור מימון ותקופה)"):
-        table = tools._rate_table()
-        if not table:
-            st.info("אין טבלת ריביות: הכלים משתמשים בריבית הבסיס של כל מסלול.")
-            return
-        labels = {t: info["label_he"] for t, info in tools._tracks().items()}
-        df = pd.DataFrame([{"track": labels.get(r["track"], r["track"]), "ltv_max": r["ltv_max"],
-                            "years_max": r["years_max"], "annual_rate": r["annual_rate"] * 100} for r in table])
-        st.caption("ריבית באחוזים. הנתונים מדומים לצורך הסימולציה. שינוי חל על כל ניתוח חדש.")
-        edited = st.data_editor(
-            df.rename(columns=RATE_COLUMNS), hide_index=True, use_container_width=True, key="rates_table",
-            disabled=[RATE_COLUMNS["track"], RATE_COLUMNS["ltv_max"], RATE_COLUMNS["years_max"]],
-            column_config={RATE_COLUMNS["ltv_max"]: st.column_config.NumberColumn(format="percent"),
-                           RATE_COLUMNS["annual_rate"]: st.column_config.NumberColumn(
-                               min_value=0.0, max_value=20.0, step=0.05, format="%.2f%%")})
-        new_rates = [round(float(v) / 100, 4) for v in edited[RATE_COLUMNS["annual_rate"]]]
-        changed = [i for i, (r, v) in enumerate(zip(table, new_rates)) if abs(r["annual_rate"] - v) > 1e-9]
-        if not changed:
-            return
-        st.info(f"לשמור {len(changed)} שינויים בטבלת הריביות?")
-        c1, c2 = st.columns(2)
-        if c1.button("✅ אשר ושמור", key="rates_save", use_container_width=True):
-            r = intake.save_rates([{**row, "annual_rate": v} for row, v in zip(table, new_rates)])
-            st.session_state.pop("rates_table", None)
-            if "error" in r:
-                st.error(r["error"])
-            else:
-                st.toast("טבלת הריביות עודכנה.")
-                st.rerun()
-        if c2.button("❌ בטל", key="rates_cancel", use_container_width=True):
-            st.session_state.pop("rates_table", None)
+def rates_page() -> None:
+    page_header("טבלת ריביות", "ריבית לכל מסלול לפי שיעור מימון ותקופה · נתונים מדומים לצורך הסימולציה")
+    table = tools._rate_table()
+    if not table:
+        st.info("אין טבלת ריביות: הכלים משתמשים בריבית הבסיס של כל מסלול.")
+        return
+    labels = {t: info["label_he"] for t, info in tools._tracks().items()}
+    terms = sorted({r["years_max"] for r in table})
+    term = st.radio("תקופה", terms, index=len(terms) // 2, horizontal=True,
+                    format_func=lambda y: f"עד {y} שנים", key="rates_term")
+    data = pd.DataFrame([{"שיעור מימון עד": f'{r["ltv_max"]:.0%}', "מסלול": labels.get(r["track"], r["track"]),
+                          "ריבית": r["annual_rate"]} for r in table if r["years_max"] == term])
+    chart = alt.Chart(data).mark_line(point=True).encode(
+        x=alt.X("שיעור מימון עד:O", sort=None),
+        y=alt.Y("ריבית:Q", axis=alt.Axis(format=".1%"), scale=alt.Scale(zero=False)),
+        color=alt.Color("מסלול:N", scale=alt.Scale(domain=list(TRACK_COLORS), range=list(TRACK_COLORS.values())),
+                        legend=alt.Legend(orient="top", title=None)),
+        tooltip=["מסלול", "שיעור מימון עד", alt.Tooltip("ריבית:Q", format=".2%")])
+    st.caption("ככל ששיעור המימון גבוה יותר, הריבית עולה")
+    st.altair_chart(chart, use_container_width=True)
+    st.markdown('<div class="section">עדכון הריביות</div>', unsafe_allow_html=True)
+    rates_editor(table, labels)
+
+
+def rates_editor(table: list[dict], labels: dict) -> None:
+    """The advisor updates the rates when bank rates change; saved only after "אשר"."""
+    df = pd.DataFrame([{"track": labels.get(r["track"], r["track"]), "ltv_max": r["ltv_max"],
+                        "years_max": r["years_max"], "annual_rate": r["annual_rate"] * 100} for r in table])
+    st.caption("ריבית באחוזים. הנתונים מדומים לצורך הסימולציה. שינוי חל על כל ניתוח חדש.")
+    edited = st.data_editor(
+        df.rename(columns=RATE_COLUMNS), hide_index=True, use_container_width=True, key="rates_table",
+        disabled=[RATE_COLUMNS["track"], RATE_COLUMNS["ltv_max"], RATE_COLUMNS["years_max"]],
+        column_config={RATE_COLUMNS["ltv_max"]: st.column_config.NumberColumn(format="percent"),
+                       RATE_COLUMNS["annual_rate"]: st.column_config.NumberColumn(
+                           min_value=0.0, max_value=20.0, step=0.05, format="%.2f%%")})
+    new_rates = [round(float(v) / 100, 4) for v in edited[RATE_COLUMNS["annual_rate"]]]
+    changed = [i for i, (r, v) in enumerate(zip(table, new_rates)) if abs(r["annual_rate"] - v) > 1e-9]
+    if not changed:
+        return
+    st.info(f"לשמור {len(changed)} שינויים בטבלת הריביות?")
+    c1, c2 = st.columns(2)
+    if c1.button("✅ אשר ושמור", key="rates_save", use_container_width=True):
+        r = intake.save_rates([{**row, "annual_rate": v} for row, v in zip(table, new_rates)])
+        st.session_state.pop("rates_table", None)
+        if "error" in r:
+            st.error(r["error"])
+        else:
+            st.toast("טבלת הריביות עודכנה.")
             st.rerun()
+    if c2.button("❌ בטל", key="rates_cancel", use_container_width=True):
+        st.session_state.pop("rates_table", None)
+        st.rerun()
 
 
 # ---------- rendering helpers: requirement 3 (tool expander) + 4 (tables/charts) ----------
@@ -519,19 +565,16 @@ def client_card(result: dict) -> None:
     rp = result.get("risk_profile") or {}
     items = [("הכנסה נטו", f'₪{result["net_income_now"]:,}'), ("סכום הלוואה", f'₪{result["loan_amount"]:,}'),
              ("תקופה", f'{result["years"]} שנים'),
-             ("שיעור מימון", f'{result["ltv"]:.0%} · {DWELLING_HE.get(result.get("dwelling_type"), "")}')]
+             ("שיעור מימון", f'{result["ltv"]:.0%}')]
     if result.get("monthly_obligations"):
         items.append(("החזרים קיימים", f'₪{result["monthly_obligations"]:,}'))
     if result.get("age_at_end"):
         items.append(("גיל בסוף ההלוואה", result["age_at_end"]))
     if rp:
-        items.append(("פרופיל סיכון", f'{ALT_LABEL[rp["preferred"]]} ({rp["score"]} נקודות)'))
-    chips = "".join(f'<div style="flex:1 1 130px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.04)">'
-                    f'<div style="font-size:.8rem;opacity:.7">{k}</div><div style="font-weight:600">{v}</div></div>'
-                    for k, v in items)
-    with st.container(border=True):
-        st.markdown(f'#### 👤 {result.get("full_name") or "לקוח"} · לקוח {result["client_id"]}')
-        st.markdown(f'<div style="display:flex;flex-wrap:wrap;gap:8px">{chips}</div>', unsafe_allow_html=True)
+        items.append(("פרופיל סיכון", f'{ALT_LABEL[rp["preferred"]]} · {rp["score"]}'))
+    st.markdown(f'<div class="section">👤 {result.get("full_name") or "לקוח"} · לקוח {result["client_id"]}</div>',
+                unsafe_allow_html=True)
+    tiles(items)
 
 
 def mix_chart(alts: list[dict]) -> None:
@@ -578,11 +621,12 @@ def amortization(result: dict, key: str) -> None:
                            key=f"pdf_{key}", use_container_width=True)
 
 
-def render_mix(result: dict, key: str = "0") -> None:
+def render_mix(result: dict, key: str = "0", card: bool = True) -> None:
     alts = result.get("alternatives") or []
     if not alts:
         return
-    client_card(result)
+    if card:
+        client_card(result)
     # One card per alternative; the tool's recommendation is highlighted. The full table stays below.
     cols = st.columns(len(alts))
     for col, a in zip(cols, alts):
@@ -700,12 +744,71 @@ def render_message(m: dict, shown: set[str], msg_index: int) -> None:
             st.caption(f'המודל שנבחר לא היה זמין (מגבלת בקשות או תקלה אצל הספק). ענה: {m["fallback_model"]}')
 
 
+def _data_version() -> tuple:
+    """Changes when a data file changes, so the cached portfolio is rebuilt."""
+    return tuple((tools.DATA_DIR / n).stat().st_mtime if (tools.DATA_DIR / n).exists() else 0
+                 for n in ("clients.csv", "rates.csv", "proposals.csv"))
+
+
+@st.cache_data(show_spinner=False)
+def portfolio(_version: tuple) -> list[dict]:
+    """One row per client: LTV and the payment load of the recommended alternative (no model call)."""
+    rows = []
+    for r in tools._read_csv("clients.csv"):
+        cid = int(r["client_id"])
+        mix = tools.build_mix(cid)
+        rec = next((a for a in mix.get("alternatives", []) if a["name"] == mix.get("recommended")), None)
+        ltv = (int(r["loan_amount"]) / int(r["property_price"])) if r["loan_amount"] and r["property_price"] else None
+        status = ("שגיאה בנתונים" if "error" in mix else "אין חלופה תקינה" if rec is None
+                  else "עומס עד 40%" if rec["pti_now"] <= tools.PTI_OK else "עומס 40%-50%")
+        rows.append({"client_id": cid, "loan": int(r["loan_amount"] or 0), "ltv": ltv, "status": status,
+                     "recommended": ALT_LABEL.get(mix.get("recommended")) or "אין"})
+    return rows
+
+
+def dashboard() -> None:
+    """Home page for the advisor: the portfolio at a glance, with two charts."""
+    page_header("דף הבית", "תמונת מצב של תיק הלקוחות · שאלה לסוכן בתחתית המסך")
+    try:
+        rows = portfolio(_data_version())
+        saved = tools._read_csv("proposals.csv")
+    except OSError:
+        st.error("לא ניתן לקרוא את נתוני הלקוחות כרגע.")
+        return
+    ltvs = [r["ltv"] for r in rows if r["ltv"] is not None]
+    need_care = sum(r["status"] in ("אין חלופה תקינה", "שגיאה בנתונים") for r in rows)
+    tiles([("לקוחות בתיק", len(rows)), ("הצעות שנשמרו", len(saved)),
+           ("הלוואה ממוצעת", f'₪{round(sum(r["loan"] for r in rows) / max(len(rows), 1)):,}'),
+           ("שיעור מימון ממוצע", f'{sum(ltvs) / max(len(ltvs), 1):.0%}'),
+           ("לקוחות שדורשים טיפול", need_care, "bad" if need_care else "good")])
+
+    c1, c2 = st.columns(2)
+    order = ["עומס עד 40%", "עומס 40%-50%", "אין חלופה תקינה", "שגיאה בנתונים"]
+    status = pd.DataFrame([{"מצב": s, "לקוחות": sum(r["status"] == s for r in rows)} for s in order])
+    c1.caption("לקוחות לפי עומס ההחזר בחלופה המומלצת")
+    c1.altair_chart(alt.Chart(status).mark_bar().encode(
+        x=alt.X("מצב:N", sort=order, title=None, axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("לקוחות:Q", title="לקוחות", axis=alt.Axis(tickMinStep=1)),
+        color=alt.Color("מצב:N", sort=order, legend=None,
+                        scale=alt.Scale(domain=order, range=["#1D9E75", "#EF9F27", "#E24B4A", "#888780"])),
+        tooltip=["מצב", "לקוחות"]).properties(height=230), use_container_width=True)
+    brackets = [("עד 45%", 0.45), ("45%-60%", 0.60), ("60%-75%", 0.75), ("מעל 75%", 9)]
+    def bracket(ltv: float) -> str:
+        return next(name for name, top in brackets if ltv <= top + 1e-9)
+    ltv_data = pd.DataFrame([{"שיעור מימון": name, "לקוחות": sum(bracket(v) == name for v in ltvs)}
+                             for name, _top in brackets])
+    c2.caption("לקוחות לפי שיעור מימון (קובע את מדרגת הריבית)")
+    c2.altair_chart(alt.Chart(ltv_data).mark_bar(color="#0F6E56").encode(
+        x=alt.X("שיעור מימון:N", sort=[b for b, _ in brackets], title=None, axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("לקוחות:Q", title="לקוחות", axis=alt.Axis(tickMinStep=1)),
+        tooltip=["שיעור מימון", "לקוחות"]).properties(height=230), use_container_width=True)
+
+
 def chat_page() -> None:
     if not st.session_state.messages and not st.session_state.queued:
-        hero("", "תמהיל משכנתא מותאם ללקוח,", "על בסיס אפיון מעמיק.", "")
-        with st.container(key="cta"):
-            st.button("התחילו שאלון ללקוח חדש ←", on_click=go, args=(INTAKE,))
-        how_it_works()
+        dashboard()
+    else:
+        page_header("שיחה עם הסוכן", "הסוכן מנתח לקוח אחד בכל פעם · ההחלטה של היועץ")
     shown: set[str] = set()
     for n, m in enumerate(st.session_state.messages):
         render_message(m, shown, n)
@@ -713,7 +816,7 @@ def chat_page() -> None:
     # Requirement 2: example questions.
     clicked = None
     if not st.session_state.messages and not st.session_state.queued:
-        st.markdown('<div class="section">או שאלו על <span>לקוח קיים</span></div>', unsafe_allow_html=True)
+        st.markdown('<div class="section">שאלות לדוגמה לסוכן</div>', unsafe_allow_html=True)
         cols = st.columns(2)
         for i, q in enumerate(EXAMPLES):
             if cols[i % 2].button(q, key=f"ex{i}", use_container_width=True):
@@ -767,6 +870,8 @@ if st.session_state.mode == INTAKE:
     intake_page()
 elif st.session_state.mode == CLIENTS:
     clients_page()
+elif st.session_state.mode == RATES:
+    rates_page()
 else:
     chat_page()
 
