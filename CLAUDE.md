@@ -21,9 +21,10 @@ Directive 329 rules. Free LLM tiers only: no paid API, no credits.
 ## Structure
 ```
 data/generate.py      # creates the CSV files with a fixed seed (anchor clients 104, 117, 120-123, 143-148)
-data/*.csv            # clients (questionnaires), tracks, income_growth, proposals
+data/*.csv            # clients (questionnaires), tracks, rates (by LTV and term), income_growth, proposals
 tools.py              # the 4 agent tools + risk_profile
-intake.py             # new-client questionnaire validation and saving (UI only, not an agent tool)
+intake.py             # questionnaire validation, add / edit client, proposal history, rate table (UI only, not agent tools)
+proposal_pdf.py       # client PDF of one analysis (UI only)
 agent.py              # agent loop (max 6 model calls), system prompt, tool schemas
 app.py                # Streamlit UI: chat + questionnaire
 tests/                # pytest: tools, intake, agent loop (fake model), scorer
@@ -36,7 +37,8 @@ docs/                 # GitHub Pages landing page and report
 - Do keep exactly 4 agent tools.
 - Do regenerate data with `python data/generate.py` and re-check eval oracles after changing tools or data.
 - Don't commit `.env` or any API key.
-- Don't write to `data/*.csv` except through `save_proposal` / `intake.add_client` after UI confirmation.
+- Don't write to `data/*.csv` except through `save_proposal` / `intake.add_client` / `intake.update_client` /
+  `intake.save_rates` after UI confirmation.
 - Don't change or delete existing tests to make code pass.
 - Don't commit directly to `main`; work on a branch and open a PR.
 

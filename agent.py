@@ -48,6 +48,8 @@ get_client_profile): income, occupation, employment, family, the deal, goals, ho
 payment changes bother them, and `plans_text` - free text about their plans.
 Rules are a simplified version of Bank of Israel Directive 329 (PTI cap 50%, warning above
 40%, LTV up to 75%/70%/50% by dwelling type, at least 1/3 fixed rate, term up to 30 years).
+Rates depend on the client's LTV and term (a rate table); PTI also counts the client's other
+monthly loan payments; by bank policy the loan must end by age 85.
 This is an academic simulation, not financial advice.
 
 ## Goal
@@ -113,7 +115,8 @@ TOOL_SCHEMAS = [
     {"type": "function", "function": {
         "name": "build_mix",
         "description": ("Build 3 mortgage-mix alternatives for one client, check the rules, mark 4 criteria, "
-                        "compute the risk profile and return `recommended`. "
+                        "compute the risk profile and return `recommended`. Rates come from the rate table by LTV and term; "
+                        "PTI includes the client's other monthly loan payments. "
                         "Omitted arguments are taken from the questionnaire."),
         "parameters": {"type": "object", "properties": {
             "client_id": {"type": "integer"},

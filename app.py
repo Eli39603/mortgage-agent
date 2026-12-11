@@ -11,6 +11,7 @@ import streamlit as st
 
 import agent
 import intake
+import proposal_pdf
 import tools
 
 EXAMPLES = [
@@ -134,6 +135,8 @@ if "messages" not in st.session_state:
     st.session_state.model = agent.DEFAULT_MODEL if agent.DEFAULT_MODEL in agent.MODELS else next(iter(agent.MODELS))
     st.session_state.new_client = None
     st.session_state.saved_client = None
+for _key in ("edit_client", "edit_pending", "rates_pending"):
+    st.session_state.setdefault(_key, None)
 if "nav_history" not in st.session_state:
     st.session_state.nav_history = []   # screens visited before the current one, for "חזרה"
 
@@ -203,67 +206,99 @@ def how_it_works() -> None:
 
 
 # ---------- questionnaire for a new client ----------
+def _index(options: list, value, default: int = 0) -> int:
+    return options.index(value) if value in options else default
+
+
+def questionnaire_form(form_key: str, d: dict | None = None) -> dict | None:
+    """The questionnaire, empty (new client) or filled with a client's answers (edit).
+    Returns the answers when they were submitted and are valid, otherwise None."""
+    d = d or {}
+    occ_labels = list(OCCUPATIONS) + ["אחר"]
+    occ_label_now = next((label for label, occ in OCCUPATIONS.items() if occ == d.get("occupation")),
+                         "אחר" if d.get("occupation") else occ_labels[0])
+    with st.form(form_key):
+        st.markdown('<div class="qsection">👤 פרטים אישיים</div>', unsafe_allow_html=True)
+        full_name = st.text_input("שם מלא", d.get("full_name", ""), max_chars=60)
+        c1, c2, c3 = st.columns(3)
+        age = c1.number_input("גיל", 18, 80, d.get("age") or 32)
+        earners = c2.selectbox("מספר מפרנסים", [1, 2], index=_index([1, 2], d.get("earners"), 1))
+        children = c3.number_input("מספר ילדים", 0, 15, d.get("children") or 0)
+
+        st.markdown('<div class="qsection">💼 תעסוקה והכנסה</div>', unsafe_allow_html=True)
+        c1, c2 = st.columns(2)
+        occ_label = c1.selectbox("עיסוק או תחום לימוד", occ_labels, index=_index(occ_labels, occ_label_now))
+        occ_other = c2.text_input("אם אחר, מה העיסוק?",
+                                  d.get("occupation", "") if occ_label_now == "אחר" else "")
+        c1, c2, c3 = st.columns(3)
+        employment = c1.selectbox("סוג העסקה", list(EMPLOYMENT_HE), format_func=EMPLOYMENT_HE.get,
+                                  index=_index(list(EMPLOYMENT_HE), d.get("employment_type")))
+        seniority = c2.number_input("ותק בעבודה הנוכחית (שנים)", 0, 50, d.get("seniority_years") or 3)
+        income = c3.number_input("הכנסה נטו של משק הבית (₪ לחודש)", 1000, 300_000, d.get("net_income") or 18000,
+                                 step=500)
+        obligations = st.number_input("החזרים חודשיים על הלוואות קיימות (₪, 0 = אין)", 0, 300_000,
+                                      d.get("monthly_obligations") or 0, step=100,
+                                      help="הלוואות רכב, הלוואות צרכניות וכו'. נכנסים לחישוב עומס ההחזר.")
+        outlook = st.radio("איך ההכנסה תשתנה ב-5 השנים הקרובות?", list(OUTLOOK_HE),
+                           format_func=OUTLOOK_HE.get, horizontal=True,
+                           index=_index(list(OUTLOOK_HE), d.get("income_outlook"), 1))
+
+        st.markdown('<div class="qsection">🏡 הנכס והמימון</div>', unsafe_allow_html=True)
+        c1, c2, c3 = st.columns(3)
+        price = c1.number_input("מחיר הדירה (₪)", 100_000, 30_000_000, d.get("property_price") or 1_800_000,
+                                step=50_000)
+        equity = c2.number_input("הון עצמי (₪)", 0, 30_000_000,
+                                 d["equity"] if d.get("equity") is not None else 600_000, step=10_000)
+        dwelling = c3.selectbox("סוג הדירה", list(DWELLING_HE), format_func=DWELLING_HE.get,
+                                index=_index(list(DWELLING_HE), d.get("dwelling_type")))
+
+        st.markdown('<div class="qsection">🎯 מטרות והעדפות</div>', unsafe_allow_html=True)
+        c1, c2, c3 = st.columns(3)
+        years = c1.number_input("תקופה רצויה (שנים)", 1, 30, d.get("goal_years") or 25)
+        max_payment = c2.number_input("החזר חודשי מקסימלי (₪, 0 = ללא)", 0, 200_000,
+                                      d.get("goal_max_payment") or 0, step=100)
+        early = c3.number_input("פירעון מוקדם צפוי בעוד (שנים, 0 = ללא)", 0, 30, d.get("goal_early_repay_year") or 0)
+        tolerance = st.radio("כמה מפריעות לך תנודות בהחזר החודשי?", list(TOLERANCE_HE),
+                             format_func=TOLERANCE_HE.get, horizontal=True,
+                             index=_index(list(TOLERANCE_HE), d.get("volatility_tolerance"), 1))
+        low_cpi = st.checkbox("חשש מאינפלציה (הצמדה למדד)", bool(d.get("goal_low_cpi")))
+        plans = st.text_area("ספר/י בקצרה על התוכניות שלך ל-5 השנים הקרובות", d.get("plans_text", ""), max_chars=500)
+        submitted = st.form_submit_button("המשך לאישור", use_container_width=True)
+
+    if not submitted:
+        return None
+    answers = dict(
+        full_name=full_name.strip(), age=int(age), earners=int(earners), children=int(children),
+        occupation=(occ_other.strip() if occ_label == "אחר" else OCCUPATIONS[occ_label]),
+        employment_type=employment, seniority_years=int(seniority), net_income=int(income),
+        monthly_obligations=int(obligations),
+        income_outlook=outlook, property_price=int(price), equity=int(equity),
+        dwelling_type=dwelling, goal_years=int(years),
+        goal_max_payment=int(max_payment) or None, goal_early_repay_year=int(early) or None,
+        volatility_tolerance=tolerance, goal_low_cpi=bool(low_cpi), plans_text=plans)
+    problems = intake.validate(answers)
+    if problems:
+        st.error("יש לתקן: " + " · ".join(problems))
+        return None
+    return answers
+
+
 def intake_page() -> None:
     hero("שאלון ללקוח חדש", "ממלאים יחד עם הלקוח,", "והסוכן עושה את השאר.",
          "אחרי האישור הסוכן מנתח את התשובות, כולל התוכניות שהלקוח כתב, וממליץ על תמהיל.", small=True)
     st.warning("זו סימולציה אקדמית ומה שנשמר גלוי לכל המשתמשים באתר. "
                "אין להזין שם אמיתי, תעודת זהות או פרטים פיננסיים אמיתיים.", icon="⚠️")
-    with st.form("intake"):
-        st.markdown('<div class="qsection">👤 פרטים אישיים</div>', unsafe_allow_html=True)
-        full_name = st.text_input("שם מלא", max_chars=60)
-        c1, c2, c3 = st.columns(3)
-        age = c1.number_input("גיל", 18, 80, 32)
-        earners = c2.selectbox("מספר מפרנסים", [1, 2], index=1)
-        children = c3.number_input("מספר ילדים", 0, 15, 0)
-
-        st.markdown('<div class="qsection">💼 תעסוקה והכנסה</div>', unsafe_allow_html=True)
-        c1, c2 = st.columns(2)
-        occ_label = c1.selectbox("עיסוק או תחום לימוד", list(OCCUPATIONS) + ["אחר"])
-        occ_other = c2.text_input("אם אחר, מה העיסוק?")
-        c1, c2, c3 = st.columns(3)
-        employment = c1.selectbox("סוג העסקה", list(EMPLOYMENT_HE), format_func=EMPLOYMENT_HE.get)
-        seniority = c2.number_input("ותק בעבודה הנוכחית (שנים)", 0, 50, 3)
-        income = c3.number_input("הכנסה נטו של משק הבית (₪ לחודש)", 1000, 300_000, 18000, step=500)
-        outlook = st.radio("איך ההכנסה תשתנה ב-5 השנים הקרובות?", list(OUTLOOK_HE),
-                           format_func=OUTLOOK_HE.get, horizontal=True, index=1)
-
-        st.markdown('<div class="qsection">🏡 הנכס והמימון</div>', unsafe_allow_html=True)
-        c1, c2, c3 = st.columns(3)
-        price = c1.number_input("מחיר הדירה (₪)", 100_000, 30_000_000, 1_800_000, step=50_000)
-        equity = c2.number_input("הון עצמי (₪)", 0, 30_000_000, 600_000, step=10_000)
-        dwelling = c3.selectbox("סוג הדירה", list(DWELLING_HE), format_func=DWELLING_HE.get)
-
-        st.markdown('<div class="qsection">🎯 מטרות והעדפות</div>', unsafe_allow_html=True)
-        c1, c2, c3 = st.columns(3)
-        years = c1.number_input("תקופה רצויה (שנים)", 1, 30, 25)
-        max_payment = c2.number_input("החזר חודשי מקסימלי (₪, 0 = ללא)", 0, 200_000, 0, step=100)
-        early = c3.number_input("פירעון מוקדם צפוי בעוד (שנים, 0 = ללא)", 0, 30, 0)
-        tolerance = st.radio("כמה מפריעות לך תנודות בהחזר החודשי?", list(TOLERANCE_HE),
-                             format_func=TOLERANCE_HE.get, horizontal=True, index=1)
-        low_cpi = st.checkbox("חשש מאינפלציה (הצמדה למדד)")
-        plans = st.text_area("ספר/י בקצרה על התוכניות שלך ל-5 השנים הקרובות", max_chars=500)
-        submitted = st.form_submit_button("המשך לאישור", use_container_width=True)
-
-    if submitted:
-        answers = dict(
-            full_name=full_name.strip(), age=int(age), earners=int(earners), children=int(children),
-            occupation=(occ_other.strip() if occ_label == "אחר" else OCCUPATIONS[occ_label]),
-            employment_type=employment, seniority_years=int(seniority), net_income=int(income),
-            income_outlook=outlook, property_price=int(price), equity=int(equity),
-            dwelling_type=dwelling, goal_years=int(years),
-            goal_max_payment=int(max_payment) or None, goal_early_repay_year=int(early) or None,
-            volatility_tolerance=tolerance, goal_low_cpi=bool(low_cpi), plans_text=plans)
-        problems = intake.validate(answers)
-        if problems:
-            st.error("יש לתקן: " + " · ".join(problems))
-        else:
-            st.session_state.new_client = answers
+    answers = questionnaire_form("intake")
+    if answers:
+        st.session_state.new_client = answers
 
     # Requirement 5: confirm before writing.
     answers = st.session_state.new_client
     if answers:
         st.info(f'לשמור לקוח חדש: {answers["full_name"]}, גיל {answers["age"]}, הכנסה {answers["net_income"]:,} ₪, '
                 f'הלוואה {answers["property_price"] - answers["equity"]:,} ₪?')
+        if intake.age_warning(answers):
+            st.warning(intake.age_warning(answers))
         c1, c2 = st.columns(2)
         if c1.button("✅ אשר ושמור", use_container_width=True):
             r = intake.add_client(answers)
@@ -290,6 +325,11 @@ def intake_page() -> None:
 
 # ---------- existing clients ----------
 def clients_page() -> None:
+    clients_list()
+    rates_editor()
+
+
+def clients_list() -> None:
     hero("", "הלקוחות", "הקיימים.", "חיפוש לפי שם או מספר לקוח. בחירת שורה מציגה את כל פרטי השאלון.", small=True)
     try:
         rows = tools._read_csv("clients.csv")
@@ -330,6 +370,7 @@ def clients_page() -> None:
                ("סוג העסקה", EMPLOYMENT_HE.get(p["employment_type"], p["employment_type"])),
                ("ותק (שנים)", p["seniority_years"]),
                ("הכנסה נטו", f'₪{p["net_income"]:,}' if p["net_income"] else "חסר"),
+               ("החזרים קיימים", f'₪{p["monthly_obligations"]:,}' if p["monthly_obligations"] else "אין"),
                ("צפי הכנסה", OUTLOOK_HE.get(p["income_outlook"], p["income_outlook"])),
                ("מחיר הדירה", f'₪{p["property_price"]:,}' if p["property_price"] else "חסר"),
                ("הון עצמי", f'₪{p["equity"]:,}' if p["equity"] is not None else "חסר"),
@@ -349,9 +390,100 @@ def clients_page() -> None:
         st.markdown(f'**התוכניות של הלקוח:** {p["plans_text"] or "לא נכתבו"}')
         if p["missing_fields"]:
             st.warning("חסרים בשאלון: " + ", ".join(p["missing_fields"]))
-        if st.button(f'🔍 נתח את {p["full_name"]} (לקוח {p["client_id"]})', use_container_width=True):
+        if intake.age_warning(p):
+            st.warning(intake.age_warning(p))
+        c1, c2 = st.columns(2)
+        if c1.button(f'🔍 נתח את {p["full_name"]} (לקוח {p["client_id"]})', use_container_width=True):
             new_conversation()
             analyze(p["client_id"], p["full_name"])
+            st.rerun()
+        if c2.button("✏️ עריכת פרטים", key="edit_open", use_container_width=True):
+            st.session_state.edit_client = p["client_id"]
+            st.session_state.edit_pending = None
+
+        history = intake.proposals_for(p["client_id"])
+        st.markdown("**היסטוריית הצעות שנשמרו**")
+        if history:
+            st.dataframe(pd.DataFrame([{
+                "תאריך": h["saved_at"].replace("T", " ")[:16],
+                "החלופה שנבחרה": ALT_LABEL.get(h["alternative"], h["alternative"]),
+                "המלצת הכלי": ALT_LABEL.get(h["recommended"], h["recommended"] or "אין"),
+                "הערת היועץ": h["advisor_note"]} for h in history]), hide_index=True, use_container_width=True)
+        else:
+            st.caption("עוד לא נשמרה הצעה ללקוח הזה.")
+
+    if st.session_state.edit_client == p["client_id"]:
+        edit_client(p)
+
+
+def edit_client(p: dict) -> None:
+    """Edit one client's questionnaire; the change is written only after "אשר"."""
+    st.markdown(f'#### ✏️ עריכת הפרטים של {p["full_name"]}')
+    answers = questionnaire_form(f'edit_{p["client_id"]}', p)
+    if answers:
+        st.session_state.edit_pending = answers
+    pending = st.session_state.edit_pending
+    if not pending:
+        if st.button("סגירת העריכה", key="edit_close"):
+            st.session_state.edit_client = None
+            st.rerun()
+        return
+    st.info(f'לשמור את השינויים עבור {pending["full_name"]} (לקוח {p["client_id"]})?')
+    if intake.age_warning(pending):
+        st.warning(intake.age_warning(pending))
+    c1, c2 = st.columns(2)
+    if c1.button("✅ אשר ושמור", key="edit_save", use_container_width=True):
+        r = intake.update_client(p["client_id"], pending)
+        st.session_state.edit_pending = None
+        if "error" in r:
+            st.error(r["error"])
+        else:
+            st.session_state.edit_client = None
+            st.toast("הפרטים עודכנו.")
+            st.rerun()
+    if c2.button("❌ בטל", key="edit_cancel", use_container_width=True):
+        st.session_state.edit_pending = None
+        st.session_state.edit_client = None
+        st.rerun()
+
+
+RATE_COLUMNS = {"track": "מסלול", "ltv_max": "שיעור מימון עד", "years_max": "תקופה עד (שנים)",
+                "annual_rate": "ריבית שנתית"}
+
+
+def rates_editor() -> None:
+    """The rate table by track, loan-to-value and term. The advisor updates it when bank rates change."""
+    with st.expander("📈 טבלת הריביות (לפי מסלול, שיעור מימון ותקופה)"):
+        table = tools._rate_table()
+        if not table:
+            st.info("אין טבלת ריביות: הכלים משתמשים בריבית הבסיס של כל מסלול.")
+            return
+        labels = {t: info["label_he"] for t, info in tools._tracks().items()}
+        df = pd.DataFrame([{"track": labels.get(r["track"], r["track"]), "ltv_max": r["ltv_max"],
+                            "years_max": r["years_max"], "annual_rate": r["annual_rate"] * 100} for r in table])
+        st.caption("ריבית באחוזים. הנתונים מדומים לצורך הסימולציה. שינוי חל על כל ניתוח חדש.")
+        edited = st.data_editor(
+            df.rename(columns=RATE_COLUMNS), hide_index=True, use_container_width=True, key="rates_table",
+            disabled=[RATE_COLUMNS["track"], RATE_COLUMNS["ltv_max"], RATE_COLUMNS["years_max"]],
+            column_config={RATE_COLUMNS["ltv_max"]: st.column_config.NumberColumn(format="percent"),
+                           RATE_COLUMNS["annual_rate"]: st.column_config.NumberColumn(
+                               min_value=0.0, max_value=20.0, step=0.05, format="%.2f%%")})
+        new_rates = [round(float(v) / 100, 4) for v in edited[RATE_COLUMNS["annual_rate"]]]
+        changed = [i for i, (r, v) in enumerate(zip(table, new_rates)) if abs(r["annual_rate"] - v) > 1e-9]
+        if not changed:
+            return
+        st.info(f"לשמור {len(changed)} שינויים בטבלת הריביות?")
+        c1, c2 = st.columns(2)
+        if c1.button("✅ אשר ושמור", key="rates_save", use_container_width=True):
+            r = intake.save_rates([{**row, "annual_rate": v} for row, v in zip(table, new_rates)])
+            st.session_state.pop("rates_table", None)
+            if "error" in r:
+                st.error(r["error"])
+            else:
+                st.toast("טבלת הריביות עודכנה.")
+                st.rerun()
+        if c2.button("❌ בטל", key="rates_cancel", use_container_width=True):
+            st.session_state.pop("rates_table", None)
             st.rerun()
 
 
@@ -388,6 +520,10 @@ def client_card(result: dict) -> None:
     items = [("הכנסה נטו", f'₪{result["net_income_now"]:,}'), ("סכום הלוואה", f'₪{result["loan_amount"]:,}'),
              ("תקופה", f'{result["years"]} שנים'),
              ("שיעור מימון", f'{result["ltv"]:.0%} · {DWELLING_HE.get(result.get("dwelling_type"), "")}')]
+    if result.get("monthly_obligations"):
+        items.append(("החזרים קיימים", f'₪{result["monthly_obligations"]:,}'))
+    if result.get("age_at_end"):
+        items.append(("גיל בסוף ההלוואה", result["age_at_end"]))
     if rp:
         items.append(("פרופיל סיכון", f'{ALT_LABEL[rp["preferred"]]} ({rp["score"]} נקודות)'))
     chips = "".join(f'<div style="flex:1 1 130px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.04)">'
@@ -415,7 +551,34 @@ def mix_chart(alts: list[dict]) -> None:
     st.altair_chart(chart, use_container_width=True)
 
 
-def render_mix(result: dict) -> None:
+def amortization(result: dict, key: str) -> None:
+    """Yearly repayment schedule of one alternative, a chart, and the client PDF."""
+    alts = result["alternatives"]
+    names = [a["name"] for a in alts]
+    with st.expander("📅 לוח סילוקין וסיכום PDF ללקוח"):
+        name = st.radio("חלופה", names, format_func=ALT_LABEL.get, horizontal=True, key=f"amort_{key}",
+                        index=_index(names, result.get("recommended")))
+        a = alts[names.index(name)]
+        schedule = tools.amortization_schedule(a, result["years"])
+        data = pd.DataFrame([{"שנה": r["year"], "חלק": part, "סכום": r[field]}
+                             for r in schedule for part, field in (("קרן", "principal"), ("ריבית", "interest"))])
+        chart = alt.Chart(data).mark_bar().encode(
+            x=alt.X("שנה:O"), y=alt.Y("סכום:Q", title="תשלום בשנה (₪)", axis=alt.Axis(format=",.0f")),
+            color=alt.Color("חלק:N", scale=alt.Scale(domain=["קרן", "ריבית"], range=["#13A36B", "#F5B800"]),
+                            legend=alt.Legend(orient="top", title=None)),
+            tooltip=["שנה", "חלק", alt.Tooltip("סכום:Q", format=",.0f")])
+        st.caption("כמה מהתשלום בכל שנה הולך לקרן וכמה לריבית (לפי הריבית היום, ללא הצמדה למדד)")
+        st.altair_chart(chart, use_container_width=True)
+        st.dataframe(pd.DataFrame([{"שנה": r["year"], "שולם בשנה (₪)": f'{r["paid"]:,}',
+                                    "ריבית (₪)": f'{r["interest"]:,}', "קרן (₪)": f'{r["principal"]:,}',
+                                    "יתרה בסוף השנה (₪)": f'{r["balance"]:,}'} for r in schedule]),
+                     hide_index=True, use_container_width=True)
+        st.download_button("📄 הורדת סיכום PDF ללקוח", proposal_pdf.build_pdf(result, name),
+                           file_name=f'mix_{result["client_id"]}_{name}.pdf', mime="application/pdf",
+                           key=f"pdf_{key}", use_container_width=True)
+
+
+def render_mix(result: dict, key: str = "0") -> None:
     alts = result.get("alternatives") or []
     if not alts:
         return
@@ -443,6 +606,7 @@ def render_mix(result: dict) -> None:
         st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
         st.caption("פירוט המסלולים")
         st.dataframe(pd.DataFrame(tracks), hide_index=True, use_container_width=True)
+        st.caption(f'הריביות מטבלת הריביות, לפי שיעור מימון {result["ltv"]:.0%} ותקופה של {result["years"]} שנים.')
 
     rp = result.get("risk_profile")
     if rp:
@@ -455,6 +619,7 @@ def render_mix(result: dict) -> None:
     data = pd.DataFrame([{"שנה": p["year"], "עומס החזר": p["pti"], "חלופה": ALT_LABEL[a["name"]]}
                          for a in alts for p in a.get("pti_by_year", [])])
     if data.empty:
+        amortization(result, key)
         return
     lines = alt.Chart(data).mark_line(point=True).encode(
         x=alt.X("שנה:Q", axis=alt.Axis(tickMinStep=1)),
@@ -466,8 +631,10 @@ def render_mix(result: dict) -> None:
     rules = alt.Chart(limits).mark_rule(strokeDash=[6, 4], color="gray").encode(y=limit_y)
     labels = alt.Chart(limits).mark_text(align="left", dy=-6, color="gray").encode(
         y=limit_y, text="גבול:N", x=alt.value(4))
-    st.caption("עומס ההחזר (החזר חודשי ÷ הכנסה צפויה) לאורך השנים, לפי צפי ההכנסה של הלקוח")
+    st.caption("עומס ההחזר (החזר חודשי ÷ הכנסה צפויה) לאורך השנים, לפי צפי ההכנסה של הלקוח"
+               + (", כולל החזרים קיימים" if result.get("monthly_obligations") else ""))
     st.altair_chart(lines + rules + labels, use_container_width=True)
+    amortization(result, key)
 
 
 def analysis_key(result: dict) -> str:
@@ -512,9 +679,9 @@ def render_steps(steps: list[dict], shown: set[str], msg_index: int) -> None:
             key = analysis_key(s["result"])
             if key not in shown:
                 shown.add(key)
-                render_mix(s["result"])
+                render_mix(s["result"], f"{msg_index}_{i}")
             elif st.toggle("הצג ניתוח מלא", key=f"full_{msg_index}_{i}"):
-                render_mix(s["result"])
+                render_mix(s["result"], f"{msg_index}_{i}")
 
 
 def render_message(m: dict, shown: set[str], msg_index: int) -> None:

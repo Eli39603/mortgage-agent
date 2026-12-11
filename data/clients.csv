@@ -1,49 +1,49 @@
-client_id,full_name,age,earners,children,occupation,employment_type,seniority_years,net_income,income_outlook,property_price,equity,loan_amount,dwelling_type,goal_years,goal_max_payment,goal_early_repay_year,volatility_tolerance,goal_low_cpi,plans_text
-101,יעל קפלן,33,1,2,public_sector_clerk,salaried,3,11500,stable,1050000,360000,690000,sole,18,,,low,0,רוצים להתמקם בדירה לטווח ארוך.
-102,תמר קפלן,27,1,0,accountant,self_employed,3,18500,stable,1600000,580000,1020000,replacement,18,,,medium,0,מחפשים שקט ויציבות.
-103,רן כהן,31,2,2,software_engineer,salaried,5,36500,moderate_up,4450000,1480000,2970000,sole,30,,,medium,1,מחפשים שקט ויציבות.
-104,דוד רוזן,26,2,0,cs_student,salaried,1,14000,strong_up,1300000,450000,850000,sole,18,,5,high,0,מסיים תואר במדעי המחשב השנה ומתחיל לעבוד כמפתח. בת הזוג עובדת בהייטק.
-105,רן ברק,38,1,2,self_employed_retail,self_employed,3,10500,moderate_up,1000000,300000,700000,sole,20,,,medium,0,רוצים להתמקם בדירה לטווח ארוך.
-106,אסף חדד,43,1,3,public_sector_clerk,salaried,5,11000,stable,1050000,430000,620000,sole,30,,,low,0,
-107,תמר פרץ,30,1,3,nurse,salaried,4,17500,down,1800000,740000,1060000,sole,20,,,medium,1,
-108,תמר אברהם,51,2,0,self_employed_retail,self_employed,4,21500,stable,2000000,1080000,920000,replacement,20,7800,5,low,0,
-109,משה ביטון,55,2,1,self_employed_retail,self_employed,0,30000,moderate_up,2950000,1110000,1840000,sole,20,,,high,0,מחפשים שקט ויציבות.
-110,רן גולן,37,1,0,accountant,salaried,13,20000,stable,3100000,1960000,1140000,investment,30,,,low,0,מחפשים שקט ויציבות.
-111,רוני חדד,22,1,2,nursing_student,salaried,0,7000,strong_up,550000,180000,370000,replacement,15,,7,medium,0,
-112,אפרת לוי,30,1,0,nursing_student,salaried,1,6500,strong_up,800000,360000,440000,replacement,20,,7,medium,1,רוצים להתמקם בדירה לטווח ארוך.
-113,מיכל אברהם,23,1,2,cs_student,salaried,0,5500,strong_up,550000,240000,310000,sole,20,1900,7,high,0,
-114,שירה גולן,25,1,0,literature_student,salaried,1,4000,moderate_up,300000,110000,190000,replacement,20,1500,,low,0,מחפשים שקט ויציבות.
-115,חיים לוי,41,1,4,software_engineer,salaried,14,21500,moderate_up,1650000,730000,920000,replacement,18,7400,,low,1,אין שינויים מיוחדים צפויים.
-116,לימור קפלן,41,1,0,software_engineer,salaried,15,24000,strong_up,3150000,1610000,1540000,replacement,18,,,high,1,
-117,רחל גבאי,29,2,1,literature_student,salaried,2,13000,stable,1600000,500000,1100000,sole,30,5500,,low,1,מעדיפים יציבות ושקט. לא צפויים שינויים בהכנסה.
-118,עמית אברהם,38,2,0,industrial_engineer,salaried,0,31000,strong_up,3050000,1460000,1590000,replacement,30,10900,,low,1,אין שינויים מיוחדים צפויים.
-119,שירה גבאי,30,1,2,industrial_engineer,salaried,1,21500,moderate_up,2700000,1000000,1700000,sole,25,,7,medium,0,רוצים להתמקם בדירה לטווח ארוך.
-120,יונתן סלע,35,1,0,tour_guide,self_employed,6,12000,stable,2000000,600000,1400000,sole,25,,,medium,0,עובד כמדריך טיולים בעונות.
-121,יואב אוחיון,41,2,2,teacher,salaried,12,,stable,2100000,700000,1400000,sole,25,,,medium,0,
-122,אורי אשכנזי,31,2,0,nurse,salaried,5,16000,stable,2000000,300000,1700000,sole,30,,,medium,0,
-123,איתי ברק,38,1,1,public_sector_clerk,salaried,9,7000,stable,2600000,800000,1800000,sole,20,,,low,0,
-124,עידו שלום,46,1,0,public_sector_clerk,salaried,4,9500,stable,750000,280000,470000,replacement,20,3300,,low,1,רוצים להתמקם בדירה לטווח ארוך.
-125,גיל רוזן,42,1,3,accountant,salaried,7,20500,moderate_up,1300000,400000,900000,sole,20,7400,7,low,1,מחפשים שקט ויציבות.
-126,דנה אשכנזי,32,1,3,public_sector_clerk,salaried,1,9500,moderate_up,900000,320000,580000,sole,30,3000,,high,0,אין שינויים מיוחדים צפויים.
-127,גיל ביטון,53,2,3,software_engineer,salaried,10,35500,strong_up,2200000,880000,1320000,sole,15,,,medium,1,אין שינויים מיוחדים צפויים.
-128,נועם סלע,35,2,0,teacher,salaried,4,17000,stable,2100000,950000,1150000,sole,20,5700,5,medium,0,רוצים להתמקם בדירה לטווח ארוך.
-129,עומר ברק,52,1,0,industrial_engineer,salaried,10,17000,strong_up,1100000,350000,750000,sole,18,,,medium,0,מחפשים שקט ויציבות.
-130,יעל כהן,40,1,4,nurse,salaried,6,11500,moderate_up,1250000,610000,640000,sole,25,3900,5,medium,0,אין שינויים מיוחדים צפויים.
-131,תמר ביטון,37,2,2,nurse,salaried,9,20500,stable,2550000,1090000,1460000,sole,25,6900,,medium,0,
-132,אביב פרץ,30,1,3,cs_student,salaried,0,6000,strong_up,650000,360000,290000,investment,20,2100,5,medium,0,מחפשים שקט ויציבות.
-133,משה דהן,34,1,4,accountant,salaried,10,16000,stable,2300000,1440000,860000,investment,18,,5,medium,0,
-134,עמית גבאי,39,2,1,lawyer,self_employed,5,43000,moderate_up,3050000,1080000,1970000,sole,15,,,medium,0,רוצים להתמקם בדירה לטווח ארוך.
-135,תומר מזרחי,22,1,0,cs_student,salaried,2,8000,moderate_up,600000,240000,360000,replacement,15,,5,medium,0,אין שינויים מיוחדים צפויים.
-136,איתי פרידמן,53,1,4,software_engineer,salaried,22,21500,moderate_up,1750000,860000,890000,replacement,20,,7,medium,0,
-137,תומר פרידמן,54,1,4,accountant,salaried,14,18500,down,2050000,890000,1160000,sole,18,,5,low,1,מחפשים שקט ויציבות.
-138,חיים חדד,26,2,0,nursing_student,salaried,2,9500,moderate_up,600000,250000,350000,sole,15,,5,medium,1,
-139,אפרת רוזן,22,1,2,literature_student,salaried,1,6000,strong_up,750000,240000,510000,sole,30,,,high,0,רוצים להתמקם בדירה לטווח ארוך.
-140,אביב חדד,40,2,0,lawyer,salaried,12,36500,moderate_up,3550000,1270000,2280000,replacement,20,14300,7,low,0,
-141,רוני ברק,55,1,2,industrial_engineer,salaried,12,15500,stable,1350000,570000,780000,sole,18,,,low,0,אין שינויים מיוחדים צפויים.
-142,הילה לוי,70,1,4,pensioner,salaried,11,11500,stable,400000,140000,260000,sole,5,,,medium,0,רוצים להתמקם בדירה לטווח ארוך.
-143,רועי שפירא,34,2,2,teacher,salaried,8,19000,stable,1900000,600000,1300000,sole,25,,,medium,0,"ההורים יעזרו לנו עם 200 אלף ₪ בעוד 4 שנים, ואז נרצה להקטין את המשכנתא."
-144,רועי אוחיון,31,1,0,software_engineer,salaried,4,22000,moderate_up,2000000,700000,1300000,sole,25,,,medium,0,בשנה הבאה אעבור לחצי משרה כדי להתחיל תואר שני.
-145,אלון פרידמן,45,2,3,accountant,salaried,12,30000,stable,2400000,900000,1500000,sole,30,,,medium,0,"חשוב לנו לסיים את המשכנתא לפני הפרישה, בעוד 20 שנה לכל היותר."
-146,תומר חדד,38,2,2,nurse,salaried,10,24000,stable,1800000,600000,1200000,sole,30,,,high,0,"יש לנו עוד הלוואה לרכב, אז לא נוכל לשלם יותר מ-6,500 ₪ בחודש על המשכנתא."
-147,רועי לוי,50,2,2,lawyer,salaried,20,38000,stable,1500000,600000,900000,investment,20,,,medium,0,"דירה להשקעה, להשכרה."
-148,עמית גולן,40,2,1,self_employed_retail,self_employed,9,26000,strong_up,2200000,800000,1400000,sole,25,,,high,0,העסק מתרחב ואנחנו פותחים סניף שני בשנה הבאה.
+client_id,full_name,age,earners,children,occupation,employment_type,seniority_years,net_income,monthly_obligations,income_outlook,property_price,equity,loan_amount,dwelling_type,goal_years,goal_max_payment,goal_early_repay_year,volatility_tolerance,goal_low_cpi,plans_text
+101,יעל קפלן,33,1,2,public_sector_clerk,salaried,3,11500,0,stable,1050000,360000,690000,sole,18,,,low,0,רוצים להתמקם בדירה לטווח ארוך.
+102,תמר קפלן,27,1,0,accountant,self_employed,3,18500,0,stable,1600000,580000,1020000,replacement,18,,,medium,0,מחפשים שקט ויציבות.
+103,רן כהן,31,2,2,software_engineer,salaried,5,36500,0,moderate_up,4450000,1480000,2970000,sole,30,,,medium,1,מחפשים שקט ויציבות.
+104,דוד רוזן,26,2,0,cs_student,salaried,1,14000,0,strong_up,1300000,450000,850000,sole,18,,5,high,0,מסיים תואר במדעי המחשב השנה ומתחיל לעבוד כמפתח. בת הזוג עובדת בהייטק.
+105,רן ברק,38,1,2,self_employed_retail,self_employed,3,10500,0,moderate_up,1000000,300000,700000,sole,20,,,medium,0,רוצים להתמקם בדירה לטווח ארוך.
+106,אסף חדד,43,1,3,public_sector_clerk,salaried,5,11000,0,stable,1050000,430000,620000,sole,30,,,low,0,
+107,תמר פרץ,30,1,3,nurse,salaried,4,17500,0,down,1800000,740000,1060000,sole,20,,,medium,1,
+108,תמר אברהם,51,2,0,self_employed_retail,self_employed,4,21500,0,stable,2000000,1080000,920000,replacement,20,7800,5,low,0,
+109,משה ביטון,55,2,1,self_employed_retail,self_employed,0,30000,0,moderate_up,2950000,1110000,1840000,sole,20,,,high,0,מחפשים שקט ויציבות.
+110,רן גולן,37,1,0,accountant,salaried,13,20000,0,stable,3100000,1960000,1140000,investment,30,,,low,0,מחפשים שקט ויציבות.
+111,רוני חדד,22,1,2,nursing_student,salaried,0,7000,0,strong_up,550000,180000,370000,replacement,15,,7,medium,0,
+112,אפרת לוי,30,1,0,nursing_student,salaried,1,6500,0,strong_up,800000,360000,440000,replacement,20,,7,medium,1,רוצים להתמקם בדירה לטווח ארוך.
+113,מיכל אברהם,23,1,2,cs_student,salaried,0,5500,0,strong_up,550000,240000,310000,sole,20,1900,7,high,0,
+114,שירה גולן,25,1,0,literature_student,salaried,1,4000,0,moderate_up,300000,110000,190000,replacement,20,1500,,low,0,מחפשים שקט ויציבות.
+115,חיים לוי,41,1,4,software_engineer,salaried,14,21500,0,moderate_up,1650000,730000,920000,replacement,18,7400,,low,1,אין שינויים מיוחדים צפויים.
+116,לימור קפלן,41,1,0,software_engineer,salaried,15,24000,0,strong_up,3150000,1610000,1540000,replacement,18,,,high,1,
+117,רחל גבאי,29,2,1,literature_student,salaried,2,13000,0,stable,1600000,500000,1100000,sole,30,5500,,low,1,מעדיפים יציבות ושקט. לא צפויים שינויים בהכנסה.
+118,עמית אברהם,38,2,0,industrial_engineer,salaried,0,31000,0,strong_up,3050000,1460000,1590000,replacement,30,10900,,low,1,אין שינויים מיוחדים צפויים.
+119,שירה גבאי,30,1,2,industrial_engineer,salaried,1,21500,0,moderate_up,2700000,1000000,1700000,sole,25,,7,medium,0,רוצים להתמקם בדירה לטווח ארוך.
+120,יונתן סלע,35,1,0,tour_guide,self_employed,6,12000,0,stable,2000000,600000,1400000,sole,25,,,medium,0,עובד כמדריך טיולים בעונות.
+121,יואב אוחיון,41,2,2,teacher,salaried,12,,0,stable,2100000,700000,1400000,sole,25,,,medium,0,
+122,אורי אשכנזי,31,2,0,nurse,salaried,5,16000,0,stable,2000000,300000,1700000,sole,30,,,medium,0,
+123,איתי ברק,38,1,1,public_sector_clerk,salaried,9,7000,0,stable,2600000,800000,1800000,sole,20,,,low,0,
+124,עידו שלום,46,1,0,public_sector_clerk,salaried,4,9500,0,stable,750000,280000,470000,replacement,20,3300,,low,1,רוצים להתמקם בדירה לטווח ארוך.
+125,גיל רוזן,42,1,3,accountant,salaried,7,20500,0,moderate_up,1300000,400000,900000,sole,20,7400,7,low,1,מחפשים שקט ויציבות.
+126,דנה אשכנזי,32,1,3,public_sector_clerk,salaried,1,9500,0,moderate_up,900000,320000,580000,sole,30,3000,,high,0,אין שינויים מיוחדים צפויים.
+127,גיל ביטון,53,2,3,software_engineer,salaried,10,35500,0,strong_up,2200000,880000,1320000,sole,15,,,medium,1,אין שינויים מיוחדים צפויים.
+128,נועם סלע,35,2,0,teacher,salaried,4,17000,0,stable,2100000,950000,1150000,sole,20,5700,5,medium,0,רוצים להתמקם בדירה לטווח ארוך.
+129,עומר ברק,52,1,0,industrial_engineer,salaried,10,17000,0,strong_up,1100000,350000,750000,sole,18,,,medium,0,מחפשים שקט ויציבות.
+130,יעל כהן,40,1,4,nurse,salaried,6,11500,0,moderate_up,1250000,610000,640000,sole,25,3900,5,medium,0,אין שינויים מיוחדים צפויים.
+131,תמר ביטון,37,2,2,nurse,salaried,9,20500,0,stable,2550000,1090000,1460000,sole,25,6900,,medium,0,
+132,אביב פרץ,30,1,3,cs_student,salaried,0,6000,0,strong_up,650000,360000,290000,investment,20,2100,5,medium,0,מחפשים שקט ויציבות.
+133,משה דהן,34,1,4,accountant,salaried,10,16000,0,stable,2300000,1440000,860000,investment,18,,5,medium,0,
+134,עמית גבאי,39,2,1,lawyer,self_employed,5,43000,0,moderate_up,3050000,1080000,1970000,sole,15,,,medium,0,רוצים להתמקם בדירה לטווח ארוך.
+135,תומר מזרחי,22,1,0,cs_student,salaried,2,8000,0,moderate_up,600000,240000,360000,replacement,15,,5,medium,0,אין שינויים מיוחדים צפויים.
+136,איתי פרידמן,53,1,4,software_engineer,salaried,22,21500,0,moderate_up,1750000,860000,890000,replacement,20,,7,medium,0,
+137,תומר פרידמן,54,1,4,accountant,salaried,14,18500,0,down,2050000,890000,1160000,sole,18,,5,low,1,מחפשים שקט ויציבות.
+138,חיים חדד,26,2,0,nursing_student,salaried,2,9500,0,moderate_up,600000,250000,350000,sole,15,,5,medium,1,
+139,אפרת רוזן,22,1,2,literature_student,salaried,1,6000,0,strong_up,750000,240000,510000,sole,30,,,high,0,רוצים להתמקם בדירה לטווח ארוך.
+140,אביב חדד,40,2,0,lawyer,salaried,12,36500,0,moderate_up,3550000,1270000,2280000,replacement,20,14300,7,low,0,
+141,רוני ברק,55,1,2,industrial_engineer,salaried,12,15500,0,stable,1350000,570000,780000,sole,18,,,low,0,אין שינויים מיוחדים צפויים.
+142,הילה לוי,70,1,4,pensioner,salaried,11,11500,0,stable,400000,140000,260000,sole,5,,,medium,0,רוצים להתמקם בדירה לטווח ארוך.
+143,רועי שפירא,34,2,2,teacher,salaried,8,19000,0,stable,1900000,600000,1300000,sole,25,,,medium,0,"ההורים יעזרו לנו עם 200 אלף ₪ בעוד 4 שנים, ואז נרצה להקטין את המשכנתא."
+144,רועי אוחיון,31,1,0,software_engineer,salaried,4,22000,0,moderate_up,2000000,700000,1300000,sole,25,,,medium,0,בשנה הבאה אעבור לחצי משרה כדי להתחיל תואר שני.
+145,אלון פרידמן,45,2,3,accountant,salaried,12,30000,0,stable,2400000,900000,1500000,sole,30,,,medium,0,"חשוב לנו לסיים את המשכנתא לפני הפרישה, בעוד 20 שנה לכל היותר."
+146,תומר חדד,38,2,2,nurse,salaried,10,24000,0,stable,1800000,600000,1200000,sole,30,,,high,0,"יש לנו עוד הלוואה לרכב, אז לא נוכל לשלם יותר מ-6,500 ₪ בחודש על המשכנתא."
+147,רועי לוי,50,2,2,lawyer,salaried,20,38000,0,stable,1500000,600000,900000,investment,20,,,medium,0,"דירה להשקעה, להשכרה."
+148,עמית גולן,40,2,1,self_employed_retail,self_employed,9,26000,0,strong_up,2200000,800000,1400000,sole,25,,,high,0,העסק מתרחב ואנחנו פותחים סניף שני בשנה הבאה.

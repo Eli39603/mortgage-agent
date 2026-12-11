@@ -29,7 +29,7 @@ def test_wilson_empty():
 
 
 def test_correct_run():
-    run = {"steps": [mix_step(years=18)], "answer": "המלצה: גמישה\nההחזר 6,129 ₪.", "error": None}
+    run = {"steps": [mix_step(years=18)], "answer": "המלצה: גמישה\nההחזר 6,199 ₪.", "error": None}
     assert scoring.score_run(Q1, run)["correct"] is True
 
 
