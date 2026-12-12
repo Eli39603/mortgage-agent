@@ -100,7 +100,14 @@ Report draft: [docs/report.md](docs/report.md) · [Hebrew](docs/report.he.md).
 
 - [x] Spec, data, tools, agent loop, app, questionnaire
 - [x] Evaluation set (40 questions) and code
-- [ ] Evaluation runs on 2 models (free tier: 50 requests/day)
+- [x] Evaluation completed on 2 Gemini models (40 questions per model)
 - [x] Landing page and report draft
 - [x] Deployment (Streamlit Community Cloud)
 - [ ] GitHub Pages
+
+
+## Known limitations
+
+- Both evaluated models passed only 2 of 6 clarification/no-answer cases.
+- Future income projections are estimates, not guarantees.
+- Only synthetic data should be used.
