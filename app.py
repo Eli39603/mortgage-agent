@@ -12,6 +12,7 @@ import streamlit as st
 import agent
 import intake
 import proposal_pdf
+import storage
 import tools
 
 EXAMPLES = [
@@ -745,8 +746,7 @@ def render_message(m: dict, shown: set[str], msg_index: int) -> None:
 
 def _data_version() -> tuple:
     """Changes when a data file changes, so the cached portfolio is rebuilt."""
-    return tuple((tools.DATA_DIR / n).stat().st_mtime if (tools.DATA_DIR / n).exists() else 0
-                 for n in ("clients.csv", "rates.csv", "proposals.csv"))
+    return storage.version(tools.DATA_DIR, ("clients.csv", "rates.csv", "proposals.csv"))
 
 
 @st.cache_data(show_spinner=False)

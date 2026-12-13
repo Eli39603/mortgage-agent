@@ -71,6 +71,12 @@ copy .env.example .env            # ואז להכניס את מפתח Google AI 
 
 הקובץ `.env` לא עולה ל-Git. אסור להעלות מפתח API למאגר.
 
+**אופציונלי: אחסון ב-Supabase (לגרסה החיה).** ב-Streamlit Cloud הקבצים בתיקייה `data` מתאפסים כשהאפליקציה
+עולה מחדש, ולכן לקוחות חדשים, הצעות שנשמרו ושינויים בריביות היו נמחקים. כשמוגדרים `STORAGE=supabase`,
+`SUPABASE_URL` ו-`SUPABASE_KEY` (המפתח הסודי של הפרויקט, רק ב-`.env` או ב-Secrets), הקובץ `storage.py` שומר את
+הטבלאות `clients`, `proposals` ו-`rates` ב-Supabase. יוצרים את הטבלאות עם `supabase/schema.sql` (בעורך ה-SQL),
+ומעתיקים את הנתונים הסינתטיים עם `python supabase/seed.py`. הטסטים וההערכה תמיד רצים על קבצי ה-CSV המקומיים.
+
 ## הרצה
 
 </div>

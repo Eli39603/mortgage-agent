@@ -4,9 +4,10 @@ Every tool is deterministic, returns a JSON-serializable dict, and returns
 {"error": "..."} instead of raising. All calculations live here, not in the model.
 """
 
-import csv
 from datetime import datetime
 from pathlib import Path
+
+import storage
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
@@ -47,8 +48,8 @@ OPTIONAL_FIELDS = ("goal_max_payment", "goal_early_repay_year", "goal_low_cpi", 
 # ---------- data access ----------
 
 def _read_csv(name: str) -> list[dict]:
-    with open(DATA_DIR / name, encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+    """Rows of a data table: a CSV in data/, or Supabase in the live app (storage.py)."""
+    return storage.read_rows(DATA_DIR, name)
 
 
 def _tracks() -> dict[str, dict]:
@@ -488,7 +489,7 @@ def amortization_schedule(alternative: dict, years: int) -> list[dict]:
 
 def save_proposal(client_id: int, alternative: str, advisor_note: str,
                   analysis: dict | None = None) -> dict:
-    """Append the advisor's decision to data/proposals.csv.
+    """Append the advisor's decision to the proposals table (data/proposals.csv or Supabase).
 
     `analysis` is the build_mix result the advisor saw (the app passes it; the model cannot).
     Its recommendation is saved as is, so a re-run with default arguments cannot replace it.
@@ -511,8 +512,7 @@ def save_proposal(client_id: int, alternative: str, advisor_note: str,
     row = {"client_id": client_id, "alternative": alternative, "advisor_note": advisor_note,
            "recommended": recommended, "saved_at": datetime.now().isoformat(timespec="seconds")}
     try:
-        with open(DATA_DIR / "proposals.csv", "a", newline="", encoding="utf-8") as f:
-            csv.DictWriter(f, fieldnames=list(row)).writerow(row)
+        storage.append_row(DATA_DIR, "proposals.csv", row)
     except OSError as e:
         return {"error": f"cannot save proposal: {e}"}
     return {"saved": True, **row}

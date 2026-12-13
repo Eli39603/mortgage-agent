@@ -65,6 +65,13 @@ copy .env.example .env            # then put your Google AI Studio (and optional
 
 `.env` is git-ignored. Never commit an API key.
 
+**Optional, Supabase storage (the live app).** On Streamlit Cloud the files in `data/` are reset
+when the app restarts, so new clients, saved proposals and rate edits would be lost. With
+`STORAGE=supabase`, `SUPABASE_URL` and `SUPABASE_KEY` (the project's secret key, in `.env` or
+Streamlit Secrets only), `storage.py` keeps `clients`, `proposals` and `rates` in Supabase.
+Create the tables with `supabase/schema.sql` (SQL editor), then copy the synthetic data with
+`python supabase/seed.py`. Tests and the evaluation always use the local CSV files.
+
 ## Run
 
 ```bash
