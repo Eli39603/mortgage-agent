@@ -300,3 +300,25 @@ def test_name_lookup_with_several_matches_returns_candidates_to_the_model():
     result = r["steps"][0]["result"]
     assert result["error"].startswith("clarify") and len(result["candidates"]) > 1
     assert r["answer"] == "למי התכוונת?"
+
+
+# ---------- unknown occupation: suggest a field, then use it after the advisor confirms ----------
+
+def test_unknown_occupation_suggest_then_build_with_confirmed_field():
+    # turn 1: the income tool asks to clarify and lists the known fields
+    fake = FakeClient([reply(calls=[tool_call("project_income", {"client_id": 120})]),
+                       reply("העיסוק לא בטבלה. נראה שהוא קרוב למהנדס/ת תוכנה. לחשב לפי זה?")])
+    r1 = agent.run_agent(history("נתח את לקוח 120"), client=fake, model="m")
+    first = r1["steps"][0]["result"]
+    assert first.get("clarify") is True and first["known_occupations"]
+    # turn 2: the advisor confirms, the model passes the confirmed field to build_mix
+    fake = FakeClient([reply(calls=[tool_call("build_mix", {"client_id": 120, "occupation": "software_engineer"})]),
+                       reply("חישבתי לפי מהנדס/ת תוכנה")])
+    r2 = agent.run_agent(history("כן"), client=fake, model="m")
+    mix = r2["steps"][0]["result"]
+    assert "error" not in mix and mix["occupation"] == "software_engineer"
+
+
+def test_occupation_parameter_is_in_both_tool_schemas():
+    props = {t["function"]["name"]: t["function"]["parameters"]["properties"] for t in agent.TOOL_SCHEMAS}
+    assert "occupation" in props["project_income"] and "occupation" in props["build_mix"]

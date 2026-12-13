@@ -82,6 +82,11 @@ def _growth() -> dict[str, dict]:
             for row in _read_csv("income_growth.csv")}
 
 
+def _occupation_options(table: dict) -> list[dict]:
+    """The occupations the growth table knows, for the model to suggest the closest one."""
+    return [{"occupation": occ, "label_he": row["label_he"]} for occ, row in table.items()]
+
+
 def _is_int(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -219,10 +224,13 @@ def get_client_profile(client_id: int | None = None, full_name: str | None = Non
 
 # ---------- tool 2 ----------
 
-def project_income(client_id: int, years: int = 10, income_outlook: str | None = None) -> dict:
+def project_income(client_id: int, years: int = 10, income_outlook: str | None = None,
+                   occupation: str | None = None) -> dict:
     """Projected net monthly income for year 0..years.
 
     Growth = average of the occupation's growth and the income-outlook growth.
+    `occupation` overrides the questionnaire's occupation (a key of the growth table), for a
+    client whose occupation is not in the table once the advisor confirmed the closest field.
     """
     if not _is_int(years) or not 1 <= years <= MAX_YEARS:
         return {"error": f"years must be an integer between 1 and {MAX_YEARS}, got {years!r}"}
@@ -233,18 +241,23 @@ def project_income(client_id: int, years: int = 10, income_outlook: str | None =
         return profile
     if profile["net_income"] is None:
         return {"error": f"client {client_id} has no net_income in the questionnaire"}
-    growth = _growth().get(profile["occupation"])
+    table = _growth()
+    if occupation is not None and occupation not in table:
+        return {"error": f"occupation must be one of {list(table)}, got {occupation!r}",
+                "known_occupations": _occupation_options(table)}
+    occ = occupation or profile["occupation"]
+    growth = table.get(occ)
     if growth is None:
         return {"error": f"occupation '{profile['occupation']}' is not in the income growth table; "
                          "ask the advisor which field it belongs to",
-                "clarify": True}
+                "clarify": True, "known_occupations": _occupation_options(table)}
     outlook = income_outlook or profile.get("income_outlook") or "stable"
     if outlook not in OUTLOOK_GROWTH:
         outlook = "stable"
     g = (growth["annual_growth"] + OUTLOOK_GROWTH[outlook]) / 2
     incomes = [{"year": y, "net_income": round(profile["net_income"] * (1 + g) ** y)}
                for y in range(years + 1)]
-    return {"client_id": client_id, "occupation": profile["occupation"],
+    return {"client_id": client_id, "occupation": occ,
             "occupation_growth": growth["annual_growth"], "income_outlook": outlook,
             "annual_growth": round(g, 4), "incomes": incomes}
 
@@ -339,8 +352,9 @@ def _recommend(alternatives: list[dict], preferred: str) -> tuple[str | None, st
 def build_mix(client_id: int, loan_amount: int | None = None, years: int | None = None,
               max_payment: int | None = None, early_repay_year: int | None = None,
               max_cpi_share: float | None = None, income_outlook: str | None = None,
-              rate_shock: float = 0.02) -> dict:
-    """Build 3 mix alternatives, check the rules, compute the risk profile and recommend one."""
+              rate_shock: float = 0.02, occupation: str | None = None) -> dict:
+    """Build 3 mix alternatives, check the rules, compute the risk profile and recommend one.
+    `occupation` overrides the questionnaire's occupation for the income growth (see project_income)."""
     profile = get_client_profile(client_id)
     if "error" in profile:
         return profile
@@ -387,7 +401,7 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
                 "max_years": max(max_years, 0)}
     obligations = profile["monthly_obligations"]
 
-    income = project_income(client_id, PTI_CHART_YEARS, outlook)
+    income = project_income(client_id, PTI_CHART_YEARS, outlook, occupation)
     if "error" in income:
         return income
     incomes = [row["net_income"] for row in income["incomes"]]
@@ -422,6 +436,7 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         "net_income_now": incomes[0],
         "net_income_in_5_years": incomes[5],
         "income_outlook": outlook,
+        "occupation": income["occupation"],
         "rate_shock": rate_shock,
         "cpi_assumption": CPI_ASSUMPTION,
         "max_payment": max_payment,

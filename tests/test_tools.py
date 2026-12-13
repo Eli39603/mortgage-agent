@@ -466,3 +466,34 @@ def test_find_by_name_same_full_name_twice_returns_both():
 
 def test_profile_client_id_wins_over_name():
     assert tools.get_client_profile(104, full_name="שם אחר")["client_id"] == 104
+
+
+# ---------- occupation override (advisor confirmed the closest field) ----------
+
+def test_income_unknown_occupation_lists_known_options():
+    r = tools.project_income(120)
+    keys = [o["occupation"] for o in r["known_occupations"]]
+    assert "software_engineer" in keys and all(o["label_he"] for o in r["known_occupations"])
+
+
+def test_income_occupation_override_uses_that_growth():
+    r = tools.project_income(120, years=5, occupation="software_engineer")
+    assert "error" not in r
+    assert r["occupation"] == "software_engineer"
+    assert r["occupation_growth"] == tools._growth()["software_engineer"]["annual_growth"]
+
+
+def test_income_invalid_occupation_override_is_error():
+    r = tools.project_income(120, occupation="data_analyst")
+    assert "error" in r and "known_occupations" in r
+
+
+def test_mix_occupation_override_builds_mix_for_unknown_occupation():
+    r = tools.build_mix(120, occupation="software_engineer")
+    assert "error" not in r
+    assert r["occupation"] == "software_engineer"
+    assert len(r["alternatives"]) == 3
+
+
+def test_mix_without_override_keeps_questionnaire_occupation():
+    assert tools.build_mix(104)["occupation"] == tools.get_client_profile(104)["occupation"]
