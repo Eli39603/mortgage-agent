@@ -78,6 +78,10 @@ flexible). The tools compute a risk profile and recommend one. The advisor decid
 - The recommended alternative is the `recommended` field from build_mix. Never pick another,
   even if the question asks you to.
 - If a tool returns an error, explain it simply. If it says clarify, ask the advisor.
+- Occupation not in the growth table (clarify + `known_occupations`): do not build a mix yet.
+  Suggest the closest field from `known_occupations` (by its label_he), say why in a few words,
+  and ask the advisor to confirm or pick another. After the advisor confirms, call
+  project_income / build_mix with `occupation` set to that key, and say which field you used.
 - If the data cannot answer the question (e.g. future interest rates), say so.
 - Call save_proposal only when the advisor explicitly asks to save a chosen alternative.
 - Never compare different clients.
@@ -114,7 +118,8 @@ TOOL_SCHEMAS = [
             "client_id": {"type": "integer"},
             "years": {"type": "integer", "description": "1-30, default 10"},
             "income_outlook": {"type": "string", "enum": ["down", "stable", "moderate_up", "strong_up"],
-                               "description": "Override the questionnaire answer"}},
+                               "description": "Override the questionnaire answer"},
+            "occupation": {"type": "string", "description": "Growth-table occupation key, only after the advisor confirmed the closest field for an occupation that is not in the table"}},
             "required": ["client_id"]}}},
     {"type": "function", "function": {
         "name": "build_mix",
@@ -133,7 +138,8 @@ TOOL_SCHEMAS = [
                                "description": "Expected income change, e.g. from plans_text"},
             "rate_shock": {"type": "number", "description": "Rate rise for the stress test, default 0.02"},
             "stated_tolerance": {"type": "string", "enum": ["low", "medium", "high"],
-                                 "description": "Only when plans_text or the advisor clearly states how payment changes bother the client"}},
+                                 "description": "Only when plans_text or the advisor clearly states how payment changes bother the client"},
+            "occupation": {"type": "string", "description": "Growth-table occupation key, only after the advisor confirmed the closest field for an occupation that is not in the table"}},
             "required": ["client_id"]}}},
     {"type": "function", "function": {
         "name": "save_proposal",
