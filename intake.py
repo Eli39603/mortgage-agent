@@ -3,8 +3,7 @@
 Not an agent tool: the advisor fills the form in the UI and confirms with "אשר".
 """
 
-import csv
-
+import storage
 import tools
 
 OUTLOOKS = ("down", "stable", "moderate_up", "strong_up")
@@ -22,8 +21,7 @@ RANGES = {  # field: (min, max)
 
 
 def _fields() -> list[str]:
-    with open(tools.DATA_DIR / "clients.csv", encoding="utf-8") as f:
-        return next(csv.reader(f))
+    return storage.fields_of(tools.DATA_DIR, "clients.csv")
 
 
 def validate(answers: dict) -> list[str]:
@@ -41,7 +39,9 @@ def validate(answers: dict) -> list[str]:
         problems.append(f"full_name: שם מלא, עד {NAME_MAX_LEN} תווים")
     if not str(answers.get("occupation", "")).strip():
         problems.append("occupation: חסר עיסוק")
-    for field, allowed in (("income_outlook", OUTLOOKS), ("volatility_tolerance", TOLERANCES),
+    if answers.get("volatility_tolerance") not in (None, "") + TOLERANCES:  # no longer asked
+        problems.append("volatility_tolerance: ערך לא חוקי")
+    for field, allowed in (("income_outlook", OUTLOOKS),
                            ("employment_type", EMPLOYMENT), ("dwelling_type", DWELLINGS)):
         if answers.get(field) not in allowed:
             problems.append(f"{field}: ערך לא חוקי")
@@ -76,7 +76,7 @@ def _row(answers: dict, client_id: int) -> dict:
     row["goal_low_cpi"] = 1 if row.get("goal_low_cpi") else 0
     row["full_name"] = " ".join(str(row["full_name"]).split())
     row["plans_text"] = " ".join(str(row.get("plans_text", "")).split())  # one line in the CSV
-    for field in ("goal_max_payment", "goal_early_repay_year"):
+    for field in ("goal_max_payment", "goal_early_repay_year", "volatility_tolerance"):
         if row.get(field) is None:
             row[field] = ""
     row["monthly_obligations"] = row.get("monthly_obligations") or 0
@@ -88,41 +88,31 @@ def add_client(answers: dict) -> dict:
     problems = validate(answers)
     if problems:
         return {"error": "; ".join(problems)}
-    fields = _fields()
-    with open(tools.DATA_DIR / "clients.csv", encoding="utf-8") as f:
-        ids = [int(r["client_id"]) for r in csv.DictReader(f)]
+    ids = [int(r["client_id"]) for r in tools._read_csv("clients.csv")]
     row = _row(answers, max(ids, default=100) + 1)
-    with open(tools.DATA_DIR / "clients.csv", "a", newline="", encoding="utf-8") as f:
-        csv.DictWriter(f, fieldnames=fields).writerow({k: row.get(k, "") for k in fields})
+    storage.append_row(tools.DATA_DIR, "clients.csv", row)
     return {"saved": True, "client_id": row["client_id"], "full_name": row["full_name"]}
 
 
 def update_client(client_id: int, answers: dict) -> dict:
-    """Validate and replace one client's questionnaire in clients.csv (same client_id)."""
+    """Validate and replace one client's questionnaire (same client_id)."""
     problems = validate(answers)
     if problems:
         return {"error": "; ".join(problems)}
-    path = tools.DATA_DIR / "clients.csv"
-    with open(path, encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        fields, rows = reader.fieldnames, list(reader)
+    fields, rows = _fields(), tools._read_csv("clients.csv")
     index = next((i for i, r in enumerate(rows) if r["client_id"] == str(client_id)), None)
     if index is None:
         return {"error": f"client {client_id} not found"}
     row = _row(answers, client_id)
     rows[index] = {k: row.get(k, "") for k in fields}
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(rows)
+    storage.replace_rows(tools.DATA_DIR, "clients.csv", rows)
     return {"saved": True, "client_id": client_id, "full_name": row["full_name"]}
 
 
 def proposals_for(client_id: int) -> list[dict]:
     """Saved advisor decisions for one client, newest first."""
     try:
-        with open(tools.DATA_DIR / "proposals.csv", encoding="utf-8") as f:
-            rows = [r for r in csv.DictReader(f) if r["client_id"] == str(client_id)]
+        rows = [r for r in tools._read_csv("proposals.csv") if r["client_id"] == str(client_id)]
     except OSError:
         return []
     return sorted(rows, key=lambda r: r["saved_at"], reverse=True)
@@ -132,7 +122,7 @@ RATE_MAX = 0.20
 
 
 def save_rates(rows: list[dict]) -> dict:
-    """Validate and rewrite data/rates.csv (the advisor confirms in the UI first).
+    """Validate and rewrite the rate table (the advisor confirms in the UI first).
     Only the rates change: tracks and brackets must stay the ones already in the file."""
     current = tools._rate_table()
     keys = [(r["track"], r["ltv_max"], r["years_max"]) for r in current]
@@ -142,8 +132,7 @@ def save_rates(rows: list[dict]) -> dict:
            or isinstance(r.get("annual_rate"), bool) or not 0 < r["annual_rate"] <= RATE_MAX]
     if bad:
         return {"error": f"ריבית חייבת להיות בין 0 ל-{RATE_MAX:.0%}"}
-    with open(tools.DATA_DIR / "rates.csv", "w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        writer.writerow(["track", "ltv_max", "years_max", "annual_rate"])
-        writer.writerows([r["track"], r["ltv_max"], r["years_max"], round(r["annual_rate"], 4)] for r in rows)
+    storage.replace_rows(tools.DATA_DIR, "rates.csv",
+                         [{"track": r["track"], "ltv_max": r["ltv_max"], "years_max": r["years_max"],
+                           "annual_rate": round(r["annual_rate"], 4)} for r in rows])
     return {"saved": True, "rows": len(rows)}

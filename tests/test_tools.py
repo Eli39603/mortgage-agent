@@ -55,8 +55,7 @@ def test_pti_mark_thresholds_inclusive(pti, mark):
 # ---------- risk profile (SPEC.md section 4 table) ----------
 
 def base_profile(**kw):
-    p = {"employment_type": "salaried", "seniority_years": 5, "earners": 2, "children": 0,
-         "volatility_tolerance": "medium"}
+    p = {"employment_type": "salaried", "seniority_years": 5, "earners": 2, "children": 0}
     p.update(kw)
     return p
 
@@ -65,12 +64,11 @@ def test_risk_profile_points_per_factor():
     rp = tools.risk_profile(base_profile(), "stable", None)
     points = {f["factor"]: f["points"] for f in rp["factors"]}
     assert points == {"employment": 1, "seniority": 1, "earners": 1, "children": 0,
-                      "income_outlook": 0, "volatility_tolerance": 0}
+                      "income_outlook": 0, "absorption": 0, "stated_tolerance": 0}
     assert rp["score"] == 3 and rp["preferred"] == "balanced"
 
 
 @pytest.mark.parametrize("profile, outlook, preferred", [
-    (base_profile(volatility_tolerance="low", seniority_years=0, earners=1), "stable", "conservative"),  # 1+0+0-2 = -1
     (base_profile(employment_type="self_employed", earners=1, seniority_years=0), "stable", "conservative"),  # -1
     (base_profile(seniority_years=0, earners=1), "stable", "balanced"),          # boundary: score 1
     (base_profile(), "moderate_up", "flexible"),                                  # boundary: score 4
@@ -82,14 +80,15 @@ def test_risk_profile_preferred_boundaries(profile, outlook, preferred):
     assert tools.risk_profile(profile, outlook, None)["preferred"] == preferred
 
 
+def test_risk_profile_stated_low_tolerance_is_conservative():
+    p = base_profile(seniority_years=0, earners=1)   # 1+0+0, stated low -1 = 0
+    assert tools.risk_profile(p, "stable", None, stated_tolerance="low")["preferred"] == "conservative"
+
+
 def test_risk_profile_zero_score_is_conservative():
-    p = base_profile(earners=1, seniority_years=0, volatility_tolerance="low")   # 1+0+0+0+0-2 = -1
-    p2 = base_profile(earners=1, seniority_years=0)                               # 1
-    p3 = base_profile(employment_type="self_employed", earners=2, seniority_years=0)  # -1+0+1 = 0
-    assert tools.risk_profile(p, "stable", None)["preferred"] == "conservative"
-    assert tools.risk_profile(p2, "stable", None)["preferred"] == "balanced"
-    assert tools.risk_profile(p3, "stable", None)["score"] == 0
-    assert tools.risk_profile(p3, "stable", None)["preferred"] == "conservative"
+    p = base_profile(employment_type="self_employed", earners=2, seniority_years=0)  # -1+0+1 = 0
+    rp = tools.risk_profile(p, "stable", None)
+    assert rp["score"] == 0 and rp["preferred"] == "conservative"
 
 
 @pytest.mark.parametrize("year, shifted", [(7, True), (8, False), (None, False)])
@@ -100,7 +99,7 @@ def test_early_repay_shift_boundary(year, shifted):
 
 
 def test_early_repay_shift_never_beyond_flexible():
-    rp = tools.risk_profile(base_profile(volatility_tolerance="high"), "strong_up", 3)
+    rp = tools.risk_profile(base_profile(), "strong_up", 3, stated_tolerance="high")
     assert rp["preferred"] == "flexible" and rp["early_repay_shift"] is False
 
 
@@ -135,9 +134,10 @@ def test_profile_unknown_occupation_flagged():
     assert tools.get_client_profile(120)["occupation_known"] is False
 
 
-@pytest.mark.parametrize("bad", [999, 0, -1, "abc", None, 104.5])
-def test_profile_invalid_or_unknown_id(bad):
-    assert "error" in tools.get_client_profile(bad)
+@pytest.mark.parametrize("bad, reason", [(999, "not found"), (0, "client_id"), (-1, "client_id"),
+                                         ("abc", "client_id"), (None, "client_id"), (104.5, "client_id")])
+def test_profile_invalid_or_unknown_id(bad, reason):
+    assert reason in tools.get_client_profile(bad)["error"]
 
 
 # ---------- project_income ----------
@@ -164,20 +164,20 @@ def test_income_years_boundary_ok(years):
 
 @pytest.mark.parametrize("years", [0, 31, -5, "ten"])
 def test_income_years_invalid(years):
-    assert "error" in tools.project_income(104, years)
+    assert "years" in tools.project_income(104, years)["error"]
 
 
 def test_income_invalid_outlook():
-    assert "error" in tools.project_income(104, 5, income_outlook="great")
+    assert "income_outlook" in tools.project_income(104, 5, income_outlook="great")["error"]
 
 
 def test_income_missing_income_error():
-    assert "error" in tools.project_income(121)
+    assert "net_income" in tools.project_income(121)["error"]
 
 
 def test_income_unknown_occupation_asks_to_clarify():
     r = tools.project_income(120)
-    assert "error" in r
+    assert "income growth table" in r["error"]
     assert r.get("clarify") is True
 
 
@@ -215,17 +215,17 @@ def test_mix_valid_alternatives_respect_pti_cap():
 
 
 def test_mix_ltv_above_75_is_error():
-    assert "error" in tools.build_mix(122)
+    assert "LTV" in tools.build_mix(122)["error"]
 
 
 def test_mix_investment_dwelling_limit_50():
     r = tools.build_mix(147)            # investment dwelling, LTV 60%
-    assert "error" in r and r["ltv_limit"] == 0.50
+    assert "LTV" in r["error"] and r["ltv_limit"] == 0.50
 
 
 @pytest.mark.parametrize("years", [0, 31])
 def test_mix_term_out_of_range_is_error(years):
-    assert "error" in tools.build_mix(104, years=years)
+    assert "years" in tools.build_mix(104, years=years)["error"]
 
 
 def test_mix_term_boundary_30_ok():
@@ -233,14 +233,14 @@ def test_mix_term_boundary_30_ok():
 
 
 def test_mix_missing_income_and_unknown_occupation_are_errors():
-    assert "error" in tools.build_mix(121)
-    assert "error" in tools.build_mix(120)
+    assert "net_income" in tools.build_mix(121)["error"]
+    assert "income growth table" in tools.build_mix(120)["error"]
 
 
 @pytest.mark.parametrize("bad", [{"income_outlook": "great"}, {"early_repay_year": 0},
                                  {"max_cpi_share": 1.5}, {"rate_shock": 0.2}])
 def test_mix_invalid_arguments(bad):
-    assert "error" in tools.build_mix(104, **bad)
+    assert next(iter(bad)) in tools.build_mix(104, **bad)["error"]   # names the bad argument
 
 
 def test_mix_unaffordable_has_no_recommendation():
@@ -329,9 +329,10 @@ def test_recommendation_changes_with_income_outlook():
 
 
 def test_recommendation_nearest_when_preferred_excluded_by_cap():
-    # 146: flexible profile, but the 6,500 cap from plans_text excludes flexible -> balanced.
-    assert tools.build_mix(146)["recommended"] == "flexible"
-    r = tools.build_mix(146, max_payment=6500)
+    # 146 with a stated high tolerance: flexible profile, but the 6,500 cap from plans_text
+    # excludes flexible -> balanced.
+    assert tools.build_mix(146, stated_tolerance="high")["recommended"] == "flexible"
+    r = tools.build_mix(146, max_payment=6500, stated_tolerance="high")
     flexible = next(a for a in r["alternatives"] if a["name"] == "flexible")
     assert flexible["meets_max_payment"] is False
     assert r["recommended"] == "balanced"
@@ -382,12 +383,14 @@ def test_save_empty_note_allowed(tmp_data):
 
 
 def test_save_note_too_long_is_error(tmp_data):
-    assert "error" in tools.save_proposal(104, "flexible", "x" * 301)
+    assert "advisor_note" in tools.save_proposal(104, "flexible", "x" * 301)["error"]
 
 
-@pytest.mark.parametrize("client_id, alt", [(999, "balanced"), (104, "aggressive"), ("abc", "balanced")])
-def test_save_invalid_input_writes_nothing(tmp_data, client_id, alt):
-    assert "error" in tools.save_proposal(client_id, alt, "note")
+@pytest.mark.parametrize("client_id, alt, reason", [(999, "balanced", "not found"),
+                                                    (104, "aggressive", "alternative"),
+                                                    ("abc", "balanced", "client_id")])
+def test_save_invalid_input_writes_nothing(tmp_data, client_id, alt, reason):
+    assert reason in tools.save_proposal(client_id, alt, "note")["error"]
     with open(tmp_data / "proposals.csv", encoding="utf-8") as f:
         assert len(list(csv.DictReader(f))) == 0
 
@@ -399,12 +402,12 @@ def test_save_keeps_the_recommendation_that_was_shown(tmp_data):
 
 
 def test_save_rejects_analysis_of_another_client(tmp_data):
-    assert "error" in tools.save_proposal(104, "balanced", "", analysis=tools.build_mix(117))
+    assert "117" in tools.save_proposal(104, "balanced", "", analysis=tools.build_mix(117))["error"]
 
 
 def test_save_rejects_alternative_not_in_analysis(tmp_data):
     shown = dict(tools.build_mix(104), alternatives=[])
-    assert "error" in tools.save_proposal(104, "balanced", "", analysis=shown)
+    assert "החלופה" in tools.save_proposal(104, "balanced", "", analysis=shown)["error"]
 
 
 @pytest.mark.parametrize("years", [1, 3, 5, 30])
@@ -420,7 +423,7 @@ def test_pti_after_the_loan_ends_is_zero(years):
 
 
 def test_early_repay_after_the_loan_ends_is_error():
-    assert "error" in tools.build_mix(104, years=10, early_repay_year=10)
+    assert "early_repay_year" in tools.build_mix(104, years=10, early_repay_year=10)["error"]
     assert "error" not in tools.build_mix(104, years=10, early_repay_year=9)
 
 
@@ -436,12 +439,12 @@ def test_profile_by_name_ignores_extra_spaces():
 
 
 def test_profile_by_name_unknown():
-    assert "error" in tools.get_client_profile(full_name="אין כזה לקוח")
+    assert "no client named" in tools.get_client_profile(full_name="אין כזה לקוח")["error"]
 
 
 @pytest.mark.parametrize("bad", ["", "   ", None, 5])
 def test_profile_by_name_invalid(bad):
-    assert "error" in tools.get_client_profile(full_name=bad)
+    assert "client_id" in tools.get_client_profile(full_name=bad)["error"]   # no usable name, no id
 
 
 def test_profile_by_ambiguous_name_asks_to_clarify():
@@ -466,3 +469,105 @@ def test_find_by_name_same_full_name_twice_returns_both():
 
 def test_profile_client_id_wins_over_name():
     assert tools.get_client_profile(104, full_name="שם אחר")["client_id"] == 104
+
+
+
+# ---------- absorption capacity (computed, not self-reported) ----------
+
+@pytest.mark.parametrize("pti, points", [(None, 0), (0.30, 2), (0.3001, 0), (0.40, 0), (0.4001, -2)])
+def test_absorption_points_thresholds_inclusive(pti, points):
+    assert tools.absorption_points(pti) == points
+
+
+def test_absorption_uses_balanced_pti_after_shock():
+    r = tools.build_mix(104)
+    balanced = next(a for a in r["alternatives"] if a["name"] == "balanced")
+    rp = r["risk_profile"]
+    assert rp["pti_after_shock_balanced"] == balanced["pti_after_shock"]
+    points = {f["factor"]: f["points"] for f in rp["factors"]}
+    assert points["absorption"] == tools.absorption_points(balanced["pti_after_shock"])
+
+
+def test_questionnaire_self_report_is_ignored():
+    # client 104's stored self-report does not change the risk profile
+    points = {f["factor"]: f["points"] for f in tools.build_mix(104)["risk_profile"]["factors"]}
+    assert "volatility_tolerance" not in points and points["stated_tolerance"] == 0
+
+
+def test_stated_tolerance_moves_score_by_one():
+    base = tools.build_mix(104)["risk_profile"]["score"]
+    assert tools.build_mix(104, stated_tolerance="high")["risk_profile"]["score"] == base + 1
+    assert tools.build_mix(104, stated_tolerance="low")["risk_profile"]["score"] == base - 1
+
+
+def test_invalid_stated_tolerance_is_error():
+    assert "stated_tolerance" in tools.build_mix(104, stated_tolerance="very_low")["error"]
+
+
+# ---- Boundary values found by mutation testing (lesson 8, part C) ----
+# Each test sits exactly on a limit from the spec; a "<" in place of "<=" (or ">=" for ">") fails it.
+
+def test_mix_ltv_exactly_75_is_allowed():
+    # client 104: property 1,300,000; 975,000 / 1,300,000 = 75% exactly (limit is "above 75%")
+    assert "error" not in tools.build_mix(104, loan_amount=975_000)
+
+
+def test_mix_rate_shock_exactly_10_percent_is_allowed():
+    assert tools.build_mix(104, rate_shock=0.10)["rate_shock"] == 0.10
+
+
+def test_save_note_exactly_300_chars_is_allowed(tmp_data):
+    assert tools.save_proposal(104, "flexible", "x" * 300)["saved"] is True
+
+
+def _alternative_with_flat_payments(monkeypatch, shares, loan, income):
+    # Payment = 1% of the amount on every track, with or without a rate shock, so PTI is known exactly.
+    monkeypatch.setattr(tools, "monthly_payment", lambda amount, rate, years: amount / 100)
+    return tools._build_alternative("balanced", shares, tools._tracks(), loan, 25, [income] * 31,
+                                    0.02, None, None)
+
+
+def test_alternative_pti_exactly_50_percent_is_valid_and_passes_rate_rise(monkeypatch):
+    # payment 10,000 / income 20,000 = 50% = PTI_MAX: allowed ("up to 50%")
+    alt = _alternative_with_flat_payments(monkeypatch, tools.TEMPLATES["conservative"], 1_000_000, 20_000)
+    assert alt["pti_now"] == 0.5 and alt["pti_after_shock"] == 0.5
+    assert alt["valid"] is True
+    assert alt["criteria"]["rate_rise"] == "ok"
+
+
+def test_alternative_variable_share_exactly_two_thirds_is_valid(monkeypatch):
+    shares = {"prime": 1 / 3, "variable_5y_linked": 1 / 3, "fixed_unlinked": 1 / 3, "fixed_cpi_linked": 0.0}
+    alt = _alternative_with_flat_payments(monkeypatch, shares, 900_000, 10**9)
+    assert alt["variable_share"] == pytest.approx(2 / 3, abs=1e-4)
+    assert alt["valid"] is True
+
+
+# ---------- occupation override (advisor confirmed the closest field) ----------
+
+def test_income_unknown_occupation_lists_known_options():
+    r = tools.project_income(120)
+    keys = [o["occupation"] for o in r["known_occupations"]]
+    assert "software_engineer" in keys and all(o["label_he"] for o in r["known_occupations"])
+
+
+def test_income_occupation_override_uses_that_growth():
+    r = tools.project_income(120, years=5, occupation="software_engineer")
+    assert "error" not in r
+    assert r["occupation"] == "software_engineer"
+    assert r["occupation_growth"] == tools._growth()["software_engineer"]["annual_growth"]
+
+
+def test_income_invalid_occupation_override_is_error():
+    r = tools.project_income(120, occupation="data_analyst")
+    assert "occupation must be one of" in r["error"] and "known_occupations" in r
+
+
+def test_mix_occupation_override_builds_mix_for_unknown_occupation():
+    r = tools.build_mix(120, occupation="software_engineer")
+    assert "error" not in r
+    assert r["occupation"] == "software_engineer"
+    assert len(r["alternatives"]) == 3
+
+
+def test_mix_without_override_keeps_questionnaire_occupation():
+    assert tools.build_mix(104)["occupation"] == tools.get_client_profile(104)["occupation"]

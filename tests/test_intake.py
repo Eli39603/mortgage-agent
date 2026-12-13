@@ -54,7 +54,7 @@ def test_other_occupation_is_saved_and_needs_clarification(tmp_data):
 def test_invalid_answers_are_rejected_and_nothing_written(tmp_data, field, value):
     before = (tmp_data / "clients.csv").read_text(encoding="utf-8")
     r = intake.add_client(answers(**{field: value}))
-    assert "error" in r and field in r["error"]
+    assert field in r["error"]
     assert (tmp_data / "clients.csv").read_text(encoding="utf-8") == before
 
 
@@ -70,3 +70,11 @@ def test_full_name_is_required(tmp_data, name):
 
 def test_build_mix_returns_the_clients_name():
     assert tools.build_mix(104)["full_name"] == tools.get_client_profile(104)["full_name"] != ""
+
+
+def test_new_client_without_self_reported_tolerance(tmp_data):
+    a = answers()
+    a.pop("volatility_tolerance")
+    assert intake.validate(a) == []
+    cid = intake.add_client(a)["client_id"]
+    assert "error" not in tools.build_mix(cid)

@@ -14,8 +14,9 @@ recommend; the agent explains. **The advisor decides.**
 ## What it does
 
 1. The advisor fills a **questionnaire** with the client in the app: family, occupation,
-   employment, income and its expected change, the deal, goals, how much payment changes
-   bother the client, and a free-text answer about plans for the next 5 years.
+   employment, income and its expected change, the deal, goals, and a free-text answer about
+   plans for the next 5 years. The capacity to absorb a rate rise is computed from the data;
+   the client does not rate themselves.
 2. The advisor asks, e.g. *"Analyze client 143 and recommend a mix"*.
 3. The agent reads the questionnaire and turns the free text into tool arguments
    (e.g. "I finish my residency in 4 years and my income will rise" → rising income outlook:
@@ -63,6 +64,13 @@ copy .env.example .env            # then put your Google AI Studio (and optional
 ```
 
 `.env` is git-ignored. Never commit an API key.
+
+**Optional, Supabase storage (the live app).** On Streamlit Cloud the files in `data/` are reset
+when the app restarts, so new clients, saved proposals and rate edits would be lost. With
+`STORAGE=supabase`, `SUPABASE_URL` and `SUPABASE_KEY` (the project's secret key, in `.env` or
+Streamlit Secrets only), `storage.py` keeps `clients`, `proposals` and `rates` in Supabase.
+Create the tables with `supabase/schema.sql` (SQL editor), then copy the synthetic data with
+`python supabase/seed.py`. Tests and the evaluation always use the local CSV files.
 
 ## Run
 

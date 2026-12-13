@@ -9,6 +9,7 @@ stops cleanly on a 429 and continues from the same place next time.
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -17,8 +18,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "eval"))
 
-import agent    # noqa: E402
+import agent    # noqa: E402  (loads .env)
 import scoring  # noqa: E402
+
+os.environ.pop("STORAGE", None)  # after .env: the evaluation always runs on the local CSV data
 
 QUESTIONS = ROOT / "eval" / "questions.json"
 RESULTS_DIR = ROOT / "eval" / "results"

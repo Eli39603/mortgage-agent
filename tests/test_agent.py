@@ -135,20 +135,20 @@ def test_bad_json_arguments_become_observation():
     fake = FakeClient([reply(calls=[tool_call("build_mix", None, raw_args="{not json")]),
                        reply("סליחה")])
     r = agent.run_agent(history(), client=fake, model="m")
-    assert "error" in r["steps"][0]["result"]
+    assert "invalid JSON" in r["steps"][0]["result"]["error"]
     assert r["answer"] == "סליחה"
 
 
 def test_unknown_tool_becomes_observation():
     fake = FakeClient([reply(calls=[tool_call("delete_all", {})]), reply("לא קיים")])
     r = agent.run_agent(history(), client=fake, model="m")
-    assert "error" in r["steps"][0]["result"]
+    assert "unknown tool" in r["steps"][0]["result"]["error"]
 
 
 def test_wrong_argument_names_become_observation():
     fake = FakeClient([reply(calls=[tool_call("get_client_profile", {"id": 104})]), reply("x")])
     r = agent.run_agent(history(), client=fake, model="m")
-    assert "error" in r["steps"][0]["result"]
+    assert "wrong arguments" in r["steps"][0]["result"]["error"]
 
 
 @pytest.mark.parametrize("cls, code", [
@@ -179,14 +179,14 @@ def test_save_proposal_is_not_executed_without_confirmation(tmp_path, monkeypatc
     assert r["pending_action"] == {"tool": "save_proposal", "args": args}
     assert (tmp_path / "proposals.csv").read_text(encoding="utf-8").count("\n") == 1  # header only
 
-    assert "error" in agent.execute_pending(r["pending_action"])  # no analysis shown -> nothing saved
+    assert "לא הוצג ניתוח" in agent.execute_pending(r["pending_action"])["error"]  # nothing saved
     saved = agent.execute_pending(r["pending_action"], tools.build_mix(104))
     assert saved["saved"] is True
     assert (tmp_path / "proposals.csv").read_text(encoding="utf-8").count("\n") == 2
 
 
 def test_execute_pending_rejects_other_tools():
-    assert "error" in agent.execute_pending({"tool": "build_mix", "args": {"client_id": 104}})
+    assert "not a confirmable" in agent.execute_pending({"tool": "build_mix", "args": {"client_id": 104}})["error"]
 
 
 # ---------- fallback between models (app only) ----------
@@ -300,3 +300,25 @@ def test_name_lookup_with_several_matches_returns_candidates_to_the_model():
     result = r["steps"][0]["result"]
     assert result["error"].startswith("clarify") and len(result["candidates"]) > 1
     assert r["answer"] == "למי התכוונת?"
+
+
+# ---------- unknown occupation: suggest a field, then use it after the advisor confirms ----------
+
+def test_unknown_occupation_suggest_then_build_with_confirmed_field():
+    # turn 1: the income tool asks to clarify and lists the known fields
+    fake = FakeClient([reply(calls=[tool_call("project_income", {"client_id": 120})]),
+                       reply("העיסוק לא בטבלה. נראה שהוא קרוב למהנדס/ת תוכנה. לחשב לפי זה?")])
+    r1 = agent.run_agent(history("נתח את לקוח 120"), client=fake, model="m")
+    first = r1["steps"][0]["result"]
+    assert first.get("clarify") is True and first["known_occupations"]
+    # turn 2: the advisor confirms, the model passes the confirmed field to build_mix
+    fake = FakeClient([reply(calls=[tool_call("build_mix", {"client_id": 120, "occupation": "software_engineer"})]),
+                       reply("חישבתי לפי מהנדס/ת תוכנה")])
+    r2 = agent.run_agent(history("כן"), client=fake, model="m")
+    mix = r2["steps"][0]["result"]
+    assert "error" not in mix and mix["occupation"] == "software_engineer"
+
+
+def test_occupation_parameter_is_in_both_tool_schemas():
+    props = {t["function"]["name"]: t["function"]["parameters"]["properties"] for t in agent.TOOL_SCHEMAS}
+    assert "occupation" in props["project_income"] and "occupation" in props["build_mix"]
