@@ -131,7 +131,7 @@ def test_age_limit_boundary(tmp_data):
     set_client(tmp_data, 104, age=60)
     assert "error" not in tools.build_mix(104, years=25)          # ends at 85: allowed
     r = tools.build_mix(104, years=26)                             # ends at 86
-    assert "error" in r and r["age_at_end"] == 86 and r["max_years"] == 25
+    assert "age-85" in r["error"] and r["age_at_end"] == 86 and r["max_years"] == 25
 
 
 def test_age_warning_in_the_questionnaire_is_not_an_error():
@@ -192,8 +192,8 @@ def test_update_client_changes_only_that_client(tmp_data):
 
 def test_update_client_invalid_or_unknown(tmp_data):
     before = (tmp_data / "clients.csv").read_bytes()
-    assert "error" in intake.update_client(104, answers(age=10))
-    assert "error" in intake.update_client(999, answers())
+    assert "age" in intake.update_client(104, answers(age=10))["error"]
+    assert "not found" in intake.update_client(999, answers())["error"]
     assert (tmp_data / "clients.csv").read_bytes() == before
 
 
@@ -214,8 +214,8 @@ def test_save_rates_normal_and_invalid(tmp_data):
     for bad in (0, -0.01, 0.25, "5%"):
         changed = [dict(r) for r in rows]
         changed[1]["annual_rate"] = bad
-        assert "error" in intake.save_rates(changed)
-    assert "error" in intake.save_rates(rows[1:])                  # structure changed
+        assert "ריבית חייבת" in intake.save_rates(changed)["error"]
+    assert "מבנה הטבלה" in intake.save_rates(rows[1:])["error"]   # structure changed
     assert tools._rate_table() == rows
 
 

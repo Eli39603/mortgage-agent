@@ -54,7 +54,7 @@ def test_other_occupation_is_saved_and_needs_clarification(tmp_data):
 def test_invalid_answers_are_rejected_and_nothing_written(tmp_data, field, value):
     before = (tmp_data / "clients.csv").read_text(encoding="utf-8")
     r = intake.add_client(answers(**{field: value}))
-    assert "error" in r and field in r["error"]
+    assert field in r["error"]
     assert (tmp_data / "clients.csv").read_text(encoding="utf-8") == before
 
 

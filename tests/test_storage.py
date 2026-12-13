@@ -127,4 +127,4 @@ def test_remote_failure_is_a_clear_error(remote, monkeypatch):
     monkeypatch.setattr(storage, "_request", down)
     storage._cache.clear()
     r = tools.get_client_profile(104)
-    assert "error" in r and "Supabase" in r["error"]
+    assert "Supabase" in r["error"]

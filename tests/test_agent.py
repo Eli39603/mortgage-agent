@@ -135,20 +135,20 @@ def test_bad_json_arguments_become_observation():
     fake = FakeClient([reply(calls=[tool_call("build_mix", None, raw_args="{not json")]),
                        reply("סליחה")])
     r = agent.run_agent(history(), client=fake, model="m")
-    assert "error" in r["steps"][0]["result"]
+    assert "invalid JSON" in r["steps"][0]["result"]["error"]
     assert r["answer"] == "סליחה"
 
 
 def test_unknown_tool_becomes_observation():
     fake = FakeClient([reply(calls=[tool_call("delete_all", {})]), reply("לא קיים")])
     r = agent.run_agent(history(), client=fake, model="m")
-    assert "error" in r["steps"][0]["result"]
+    assert "unknown tool" in r["steps"][0]["result"]["error"]
 
 
 def test_wrong_argument_names_become_observation():
     fake = FakeClient([reply(calls=[tool_call("get_client_profile", {"id": 104})]), reply("x")])
     r = agent.run_agent(history(), client=fake, model="m")
-    assert "error" in r["steps"][0]["result"]
+    assert "wrong arguments" in r["steps"][0]["result"]["error"]
 
 
 @pytest.mark.parametrize("cls, code", [
@@ -179,14 +179,14 @@ def test_save_proposal_is_not_executed_without_confirmation(tmp_path, monkeypatc
     assert r["pending_action"] == {"tool": "save_proposal", "args": args}
     assert (tmp_path / "proposals.csv").read_text(encoding="utf-8").count("\n") == 1  # header only
 
-    assert "error" in agent.execute_pending(r["pending_action"])  # no analysis shown -> nothing saved
+    assert "לא הוצג ניתוח" in agent.execute_pending(r["pending_action"])["error"]  # nothing saved
     saved = agent.execute_pending(r["pending_action"], tools.build_mix(104))
     assert saved["saved"] is True
     assert (tmp_path / "proposals.csv").read_text(encoding="utf-8").count("\n") == 2
 
 
 def test_execute_pending_rejects_other_tools():
-    assert "error" in agent.execute_pending({"tool": "build_mix", "args": {"client_id": 104}})
+    assert "not a confirmable" in agent.execute_pending({"tool": "build_mix", "args": {"client_id": 104}})["error"]
 
 
 # ---------- fallback between models (app only) ----------
