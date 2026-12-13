@@ -47,3 +47,6 @@ create table if not exists rates (
 alter table clients   enable row level security;
 alter table proposals enable row level security;
 alter table rates     enable row level security;
+
+-- Only the server-side secret key (service_role) gets API access; anon and authenticated get none.
+grant select, insert, update on clients, proposals, rates to service_role;
