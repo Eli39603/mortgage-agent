@@ -55,6 +55,8 @@ Filters: free tier only (no payment), tool-calling support, and availability. Al
 synthetic, so logging by a free provider exposes no personal data. `google/gemma-4-*:free`
 was filtered out: every request returned 429.
 
+### Initial model comparison
+
 Score S_i = Σ_j w_j · s_ij (s on 1-5, from a live smoke test on the same question):
 
 | Model | Tool calling (0.40) | Hebrew answer (0.25) | Latency (0.15) | Availability (0.20) | **S** |
@@ -74,6 +76,16 @@ compared its two free models: **gemini-3.1-flash-lite** and **gemini-3.5-flash-l
 per model: 500 requests per day, 15 per minute). Both passed a live tool-calling test in Hebrew.
 One adaptation was needed: Gemini returns a `thought_signature` with each tool call that must be
 sent back in the next request, otherwise the second request fails.
+
+### Final model selection
+
+- Gemini 3.1 Flash-Lite: 34 of 40 questions passed (85%).
+- Gemini 3.5 Flash-Lite: 31 of 40 questions passed (77.5%).
+
+Gemini 3.1 was chosen as the default because of its higher success rate. The Wilson intervals
+overlap, so this sample cannot show a clear advantage for either model.
+
+The other models serve as fallbacks.
 
 ## 4. Evaluation
 
