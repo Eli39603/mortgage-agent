@@ -845,7 +845,7 @@ def chat_page() -> None:
             st.rerun()
 
     # Requirements 1 + 7: chat, spinner, friendly errors.
-    question = st.chat_input("שאלה על לקוח...") or clicked or st.session_state.queued
+    question = st.chat_input("כתבו שאלה או תשובה לסוכן...") or clicked or st.session_state.queued
     if question:
         st.session_state.queued = None
         st.session_state.messages.append({"role": "user", "content": question})
