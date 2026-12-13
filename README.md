@@ -14,8 +14,9 @@ recommend; the agent explains. **The advisor decides.**
 ## What it does
 
 1. The advisor fills a **questionnaire** with the client in the app: family, occupation,
-   employment, income and its expected change, the deal, goals, how much payment changes
-   bother the client, and a free-text answer about plans for the next 5 years.
+   employment, income and its expected change, the deal, goals, and a free-text answer about
+   plans for the next 5 years. The capacity to absorb a rate rise is computed from the data;
+   the client does not rate themselves.
 2. The advisor asks, e.g. *"Analyze client 143 and recommend a mix"*.
 3. The agent reads the questionnaire and turns the free text into tool arguments
    (e.g. "I finish my residency in 4 years and my income will rise" → rising income outlook:

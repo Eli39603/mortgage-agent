@@ -31,7 +31,6 @@ NAV_KEYS = {mode: key for mode, key, _label, _icon in NAV}
 
 OCCUPATIONS = {row["label_he"]: occ for occ, row in tools._growth().items()}
 OUTLOOK_HE = {"down": "ירידה", "stable": "יציבה", "moderate_up": "עלייה מתונה", "strong_up": "עלייה חדה"}
-TOLERANCE_HE = {"low": "מפריעות מאוד", "medium": "מפריעות קצת", "high": "לא מפריעות"}
 EMPLOYMENT_HE = {"salaried": "שכיר/ה", "self_employed": "עצמאי/ת"}
 DWELLING_HE = {"sole": "דירה יחידה", "replacement": "דירה חלופית (משפרי דיור)", "investment": "דירה להשקעה"}
 
@@ -240,9 +239,6 @@ def questionnaire_form(form_key: str, d: dict | None = None) -> dict | None:
         max_payment = c2.number_input("החזר חודשי מקסימלי (₪, 0 = ללא)", 0, 200_000,
                                       d.get("goal_max_payment") or 0, step=100)
         early = c3.number_input("פירעון מוקדם צפוי בעוד (שנים, 0 = ללא)", 0, 30, d.get("goal_early_repay_year") or 0)
-        tolerance = st.radio("כמה מפריעות לך תנודות בהחזר החודשי?", list(TOLERANCE_HE),
-                             format_func=TOLERANCE_HE.get, horizontal=True,
-                             index=_index(list(TOLERANCE_HE), d.get("volatility_tolerance"), 1))
         low_cpi = st.checkbox("חשש מאינפלציה (הצמדה למדד)", bool(d.get("goal_low_cpi")))
         plans = st.text_area("ספר/י בקצרה על התוכניות שלך ל-5 השנים הקרובות", d.get("plans_text", ""), max_chars=500)
         submitted = st.form_submit_button("המשך לאישור", use_container_width=True)
@@ -257,7 +253,7 @@ def questionnaire_form(form_key: str, d: dict | None = None) -> dict | None:
         income_outlook=outlook, property_price=int(price), equity=int(equity),
         dwelling_type=dwelling, goal_years=int(years),
         goal_max_payment=int(max_payment) or None, goal_early_repay_year=int(early) or None,
-        volatility_tolerance=tolerance, goal_low_cpi=bool(low_cpi), plans_text=plans)
+        volatility_tolerance=d.get("volatility_tolerance") or None, goal_low_cpi=bool(low_cpi), plans_text=plans)
     problems = intake.validate(answers)
     if problems:
         st.error("יש לתקן: " + " · ".join(problems))
@@ -376,7 +372,6 @@ def client_view(p: dict) -> None:
                    ("תקופה רצויה", f'{p["goal_years"]} שנים' if p["goal_years"] else "לא צוין"),
                    ("החזר מקסימלי", f'₪{p["goal_max_payment"]:,}' if p["goal_max_payment"] else "ללא"),
                    ("פירעון מוקדם", f'בעוד {p["goal_early_repay_year"]} שנים' if p["goal_early_repay_year"] else "ללא"),
-                   ("תנודות בהחזר", TOLERANCE_HE.get(p["volatility_tolerance"], p["volatility_tolerance"])),
                    ("חשש מהצמדה למדד", "כן" if p["goal_low_cpi"] else "לא")]
         tiles(details, compact=True)
         st.markdown(f'**התוכניות של הלקוח:** {p["plans_text"] or "לא נכתבו"}')
@@ -658,6 +653,10 @@ def render_mix(result: dict, key: str = "0", card: bool = True) -> None:
                    + (" (הוזזה לכיוון גמישה בגלל פירעון מוקדם)" if rp["early_repay_shift"] else ""))
         st.dataframe(pd.DataFrame([{"גורם": f["label_he"], "נקודות": f["points"]} for f in rp["factors"]]),
                      hide_index=True)
+        if rp.get("pti_after_shock_balanced") is not None:
+            st.caption(f'יכולת ספיגה מחושבת מהנתונים: בחלופה המאוזנת, אחרי עליית ריבית של '
+                       f'{result["rate_shock"]:.0%}, עומס ההחזר הוא {rp["pti_after_shock_balanced"]:.0%} '
+                       f'(עד 30% טובה, מעל 40% חלשה).')
 
     # Payment-to-income by year, with the 40% warning and 50% cap lines.
     data = pd.DataFrame([{"שנה": p["year"], "עומס החזר": p["pti"], "חלופה": ALT_LABEL[a["name"]]}

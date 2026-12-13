@@ -44,8 +44,8 @@ MODELS = {
 
 SYSTEM_PROMPT = """## Context
 You assist a mortgage advisor in Israel. Each client filled a questionnaire (read it with
-get_client_profile): income, occupation, employment, family, the deal, goals, how much
-payment changes bother them, and `plans_text` - free text about their plans.
+get_client_profile): income, occupation, employment, family, the deal, goals, and
+`plans_text` - free text about their plans.
 Rules are a simplified version of Bank of Israel Directive 329 (PTI cap 50%, warning above
 40%, LTV up to 75%/70%/50% by dwelling type, at least 1/3 fixed rate, term up to 30 years).
 Rates depend on the client's LTV and term (a rate table); PTI also counts the client's other
@@ -64,7 +64,11 @@ flexible). The tools compute a risk profile and recommend one. The advisor decid
 - Read `plans_text` carefully. If it states something that the structured answers do not,
   pass it to build_mix: an early repayment -> early_repay_year; an expected income drop or
   rise -> income_outlook ("down", "stable", "moderate_up", "strong_up"); a deadline to finish
-  -> years; a maximum monthly payment -> max_payment. Say in the answer what you took from it.
+  -> years; a maximum monthly payment -> max_payment; a clear statement about payment changes
+  ("a jump in the payment would scare us" -> "low", "we don't mind changes" -> "high")
+  -> stated_tolerance. Say in the answer what you took from it.
+- The client does not rate their own sensitivity. build_mix computes the capacity to absorb a
+  rate rise from the data (risk_profile factor `absorption`); explain it from that result.
 - A goal stated in the advisor's question also goes to build_mix as an argument.
 - Every number you write must come from a tool result. Never calculate yourself.
 - Follow-up questions: "Earlier tool results" below (when present) holds the latest results
@@ -127,7 +131,9 @@ TOOL_SCHEMAS = [
             "max_cpi_share": {"type": "number", "description": "Max share of CPI-linked tracks, 0-1"},
             "income_outlook": {"type": "string", "enum": ["down", "stable", "moderate_up", "strong_up"],
                                "description": "Expected income change, e.g. from plans_text"},
-            "rate_shock": {"type": "number", "description": "Rate rise for the stress test, default 0.02"}},
+            "rate_shock": {"type": "number", "description": "Rate rise for the stress test, default 0.02"},
+            "stated_tolerance": {"type": "string", "enum": ["low", "medium", "high"],
+                                 "description": "Only when plans_text or the advisor clearly states how payment changes bother the client"}},
             "required": ["client_id"]}}},
     {"type": "function", "function": {
         "name": "save_proposal",

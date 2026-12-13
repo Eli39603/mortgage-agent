@@ -19,6 +19,10 @@ NOTE_MAX_LEN = 300
 PTI_CHART_YEARS = 10   # pti_by_year covers years 0..10 (or the term, if shorter)
 CPI_ASSUMPTION = 0.02  # stated assumption for total cost of CPI-linked tracks, not a forecast
 EARLY_REPAY_SHIFT_YEARS = 7
+# Absorption capacity: PTI of the balanced alternative after the rate shock.
+# At or below this the client can absorb a rate rise well (+2); above PTI_OK it is weak (-2).
+ABSORB_STRONG_PTI = 0.30
+TOLERANCES = ("low", "medium", "high")
 MAX_AGE_AT_END = 85    # common bank policy (not Directive 329): the loan ends by this age
 
 OUTLOOK_GROWTH = {"down": -0.03, "stable": 0.0, "moderate_up": 0.04, "strong_up": 0.10}
@@ -36,6 +40,7 @@ INT_FIELDS = ("client_id", "age", "earners", "children", "seniority_years", "net
               "equity", "property_price", "loan_amount", "goal_years", "goal_max_payment",
               "goal_early_repay_year", "goal_low_cpi", "monthly_obligations")
 OPTIONAL_FIELDS = ("goal_max_payment", "goal_early_repay_year", "goal_low_cpi", "plans_text",
+                   "volatility_tolerance",  # legacy self-report, no longer asked or used
                    "monthly_obligations")
 
 
@@ -122,8 +127,23 @@ def pti_mark(pti: float) -> str:
     return "fail"
 
 
-def risk_profile(profile: dict, income_outlook: str, early_repay_year) -> dict:
-    """Risk-profile points per factor and the preferred alternative (SPEC.md section 4)."""
+def absorption_points(pti_after_shock: float | None) -> int:
+    """Points for the client's capacity to absorb a rate rise, computed from the data:
+    PTI (with other loans) of the balanced alternative after the rate shock."""
+    if pti_after_shock is None:
+        return 0
+    if pti_after_shock <= ABSORB_STRONG_PTI:
+        return 2
+    return 0 if pti_after_shock <= PTI_OK else -2
+
+
+def risk_profile(profile: dict, income_outlook: str, early_repay_year,
+                 pti_after_shock: float | None = None, stated_tolerance: str | None = None) -> dict:
+    """Risk-profile points per factor and the preferred alternative (SPEC.md section 4).
+
+    The client does not rate their own sensitivity: absorption capacity is computed from
+    the data, and a preference counts only when the client stated it in plans_text (the
+    model passes it as `stated_tolerance`)."""
     factors = [
         ("employment", "סוג העסקה",
          1 if profile.get("employment_type") == "salaried" else -1),
@@ -135,8 +155,10 @@ def risk_profile(profile: dict, income_outlook: str, early_repay_year) -> dict:
          -1 if (profile.get("children") or 0) >= 3 else 0),
         ("income_outlook", "צפי ההכנסה",
          {"down": -2, "stable": 0, "moderate_up": 1, "strong_up": 2}[income_outlook]),
-        ("volatility_tolerance", "סבילות לתנודות בהחזר",
-         {"low": -2, "medium": 0, "high": 2}.get(profile.get("volatility_tolerance"), 0)),
+        ("absorption", "יכולת ספיגה של עליית ריבית",
+         absorption_points(pti_after_shock)),
+        ("stated_tolerance", "רגישות לתנודות שהלקוח ציין",
+         {"low": -1, "high": 1}.get(stated_tolerance, 0)),
     ]
     score = sum(points for _key, _label, points in factors)
     rank = 0 if score <= 0 else (1 if score <= 3 else 2)
@@ -145,6 +167,7 @@ def risk_profile(profile: dict, income_outlook: str, early_repay_year) -> dict:
         rank += 1
     return {
         "score": score,
+        "pti_after_shock_balanced": pti_after_shock,
         "factors": [{"factor": k, "label_he": label, "points": p} for k, label, p in factors],
         "early_repay_shift": shifted,
         "preferred": ORDER[rank],
@@ -339,7 +362,7 @@ def _recommend(alternatives: list[dict], preferred: str) -> tuple[str | None, st
 def build_mix(client_id: int, loan_amount: int | None = None, years: int | None = None,
               max_payment: int | None = None, early_repay_year: int | None = None,
               max_cpi_share: float | None = None, income_outlook: str | None = None,
-              rate_shock: float = 0.02) -> dict:
+              rate_shock: float = 0.02, stated_tolerance: str | None = None) -> dict:
     """Build 3 mix alternatives, check the rules, compute the risk profile and recommend one."""
     profile = get_client_profile(client_id)
     if "error" in profile:
@@ -365,6 +388,8 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         return {"error": f"max_cpi_share must be between 0 and 1, got {max_cpi_share!r}"}
     if outlook not in OUTLOOK_GROWTH:
         return {"error": f"income_outlook must be one of {list(OUTLOOK_GROWTH)}, got {outlook!r}"}
+    if stated_tolerance is not None and stated_tolerance not in TOLERANCES:
+        return {"error": f"stated_tolerance must be one of {list(TOLERANCES)}, got {stated_tolerance!r}"}
     if early_repay_year is not None and (not _is_int(early_repay_year) or early_repay_year < 1):
         return {"error": f"early_repay_year must be a positive integer, got {early_repay_year!r}"}
     if early_repay_year is not None and early_repay_year >= years:
@@ -406,7 +431,9 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         a["criteria"]["total_cost"] = "ok" if a["name"] == cheapest else "fail"
         a["score"] = sum(v == "ok" for v in a["criteria"].values())
 
-    profile_risk = risk_profile(profile, outlook, early_repay_year)
+    balanced = next(a for a in alternatives if a["name"] == "balanced")
+    profile_risk = risk_profile(profile, outlook, early_repay_year,
+                                balanced["pti_after_shock"], stated_tolerance)
     recommended, reason = _recommend(alternatives, profile_risk["preferred"])
 
     return {
@@ -427,6 +454,7 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         "max_payment": max_payment,
         "early_repay_year": early_repay_year,
         "max_cpi_share": max_cpi_share,
+        "stated_tolerance": stated_tolerance,
         "risk_profile": profile_risk,
         "alternatives": alternatives,
         "recommended": recommended,

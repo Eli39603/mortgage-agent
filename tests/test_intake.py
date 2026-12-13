@@ -70,3 +70,11 @@ def test_full_name_is_required(tmp_data, name):
 
 def test_build_mix_returns_the_clients_name():
     assert tools.build_mix(104)["full_name"] == tools.get_client_profile(104)["full_name"] != ""
+
+
+def test_new_client_without_self_reported_tolerance(tmp_data):
+    a = answers()
+    a.pop("volatility_tolerance")
+    assert intake.validate(a) == []
+    cid = intake.add_client(a)["client_id"]
+    assert "error" not in tools.build_mix(cid)

@@ -41,7 +41,9 @@ def validate(answers: dict) -> list[str]:
         problems.append(f"full_name: שם מלא, עד {NAME_MAX_LEN} תווים")
     if not str(answers.get("occupation", "")).strip():
         problems.append("occupation: חסר עיסוק")
-    for field, allowed in (("income_outlook", OUTLOOKS), ("volatility_tolerance", TOLERANCES),
+    if answers.get("volatility_tolerance") not in (None, "") + TOLERANCES:  # no longer asked
+        problems.append("volatility_tolerance: ערך לא חוקי")
+    for field, allowed in (("income_outlook", OUTLOOKS),
                            ("employment_type", EMPLOYMENT), ("dwelling_type", DWELLINGS)):
         if answers.get(field) not in allowed:
             problems.append(f"{field}: ערך לא חוקי")
@@ -76,7 +78,7 @@ def _row(answers: dict, client_id: int) -> dict:
     row["goal_low_cpi"] = 1 if row.get("goal_low_cpi") else 0
     row["full_name"] = " ".join(str(row["full_name"]).split())
     row["plans_text"] = " ".join(str(row.get("plans_text", "")).split())  # one line in the CSV
-    for field in ("goal_max_payment", "goal_early_repay_year"):
+    for field in ("goal_max_payment", "goal_early_repay_year", "volatility_tolerance"):
         if row.get(field) is None:
             row[field] = ""
     row["monthly_obligations"] = row.get("monthly_obligations") or 0
