@@ -257,3 +257,35 @@ def test_clients_page_edit_form_opens(tmp_data):
     at.run()
     assert not at.exception
     assert any(t.value == "דוד רוזן" for t in at.text_input)       # the form is filled with the client
+
+
+# ---------- advisor layout: sidebar, dashboard, client card, rates screen ----------
+
+def test_home_dashboard_and_sidebar():
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    assert not at.exception
+    assert len(at.sidebar.selectbox) == 1                           # requirement 6: model picker in the sidebar
+    keys = {b.key for b in at.sidebar.button}
+    assert {"nav_chat", "nav_clients", "nav_intake", "nav_rates"} <= keys
+    assert any("48" in m.value for m in at.markdown if "לקוחות בתיק" in m.value)
+
+
+def test_rates_screen_shows_chart_and_editor():
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.button(key="nav_rates").click().run()
+    assert not at.exception
+    assert at.radio(key="rates_term").value == 25
+    assert len(at.dataframe(key="rates_table").value) == len(tools._rate_table())
+
+
+def test_client_card_has_tabs_with_the_analysis():
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.button(key="nav_clients").click().run()
+    at.text_input[0].input("דוד רוזן").run()
+    at.session_state["clients_table"] = {"selection": {"rows": [0], "columns": []}}
+    at.run()
+    assert not at.exception
+    assert [t.label for t in at.tabs] == ["פרטי השאלון", "ניתוח ותמהיל", "היסטוריית הצעות"]
+    choice = next(sb for sb in at.selectbox if sb.label == "החלופה שנבחרה")
+    assert choice.value == tools.build_mix(104)["recommended"]   # the save form starts at the recommendation
+    assert any(b.key == "ask_agent" for b in at.button)
