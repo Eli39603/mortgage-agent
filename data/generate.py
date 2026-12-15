@@ -45,7 +45,7 @@ OCCUPATIONS = [
 ]
 
 CLIENT_FIELDS = [
-    "client_id", "age", "earners", "children", "occupation", "employment_type",
+    "client_id", "full_name", "age", "earners", "children", "occupation", "employment_type",
     "seniority_years", "net_income", "income_outlook", "property_price", "equity",
     "loan_amount", "dwelling_type", "goal_years", "goal_max_payment",
     "goal_early_repay_year", "volatility_tolerance", "goal_low_cpi", "plans_text",
@@ -58,6 +58,31 @@ NEUTRAL_PLANS = [
     "מחפשים שקט ויציבות.",
     "",
 ]
+
+# Fictional names. A separate seeded generator, so adding names leaves the other data unchanged.
+MALE_NAMES = ["דניאל", "יונתן", "איתי", "עומר", "נועם", "אורי", "אלון", "רועי", "יואב", "עידו",
+              "אביב", "גיל", "תומר", "אסף", "עמית", "משה", "דוד", "יוסי", "חיים", "רן"]
+FEMALE_NAMES = ["נועה", "מיכל", "שירה", "תמר", "יעל", "רוני", "הילה", "ליאת", "מאיה", "אורית",
+                "רחל", "שרון", "ענבל", "דנה", "קרן", "עדי", "טל", "גלית", "אפרת", "לימור"]
+SURNAMES = ["כהן", "לוי", "מזרחי", "פרץ", "ביטון", "אברהם", "פרידמן", "אזולאי", "דהן", "שפירא",
+            "גבאי", "אוחיון", "חדד", "רוזן", "קפלן", "שלום", "גולן", "ברק", "סלע", "אשכנזי"]
+FEMALE_ANCHORS = {117}  # the example questions refer to client 117 in the feminine
+
+
+def assign_names(clients: list[dict], rng: random.Random) -> None:
+    used = set()
+    for c in clients:
+        if c["client_id"] in ANCHOR_IDS:
+            female = c["client_id"] in FEMALE_ANCHORS
+        else:
+            female = rng.random() < 0.5
+        while True:
+            name = f'{rng.choice(FEMALE_NAMES if female else MALE_NAMES)} {rng.choice(SURNAMES)}'
+            if name not in used:
+                used.add(name)
+                c["full_name"] = name
+                break
+
 
 LTV_RANGE = {"sole": (0.50, 0.73), "replacement": (0.45, 0.68), "investment": (0.30, 0.48)}
 
@@ -114,6 +139,9 @@ ANCHOR_CLIENTS = [
            "sole", 25, "", "", "high", 0,
            "העסק מתרחב ואנחנו פותחים סניף שני בשנה הבאה."),
 ]
+
+
+ANCHOR_IDS = {c["client_id"] for c in ANCHOR_CLIENTS}
 
 
 def round_to(value: float, step: int) -> int:
@@ -196,6 +224,7 @@ def write_csv(path: Path, header: list[str], rows: list) -> None:
 def main() -> None:
     rng = random.Random(SEED)
     clients = build_clients(rng)
+    assign_names(clients, random.Random(SEED + 1))
 
     write_csv(DATA_DIR / "tracks.csv",
               ["track", "annual_rate", "is_variable", "is_cpi_linked", "prepay_fee", "label_he"],

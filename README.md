@@ -86,7 +86,7 @@ eval/              evaluation set, scorer, runner, report
 ## Deploy (free)
 
 1. Sign in at https://share.streamlit.io with GitHub → **Create app** → repo `Eli39603/mortgage-agent`, branch `main`, file `app.py`.
-2. **Advanced settings → Secrets**: `OPENROUTER_API_KEY = "sk-or-..."` and, optionally, `GROQ_API_KEY = "gsk_..."`
+2. **Advanced settings → Secrets**: `OPENROUTER_API_KEY = "sk-or-..."` and, optionally, `GOOGLE_API_KEY = "..."` (Google AI Studio, free)
    for the backup model (never in the repo). If a model hits its rate limit, the app switches to the next one.
 3. Note: files written at runtime (`clients.csv`, `proposals.csv`) reset when the app restarts.
 4. Landing page: repo **Settings → Pages** → branch `main`, folder `/docs`.

@@ -97,7 +97,7 @@ python data/generate.py           # יצירה מחדש של הנתונים
 ## העלאה לענן (חינם)
 
 1. התחברות ל-https://share.streamlit.io עם GitHub → **Create app** → מאגר `Eli39603/mortgage-agent`, ענף `main`, קובץ `app.py`.
-2. **Advanced settings → Secrets**: `OPENROUTER_API_KEY = "sk-or-..."` ובאופן אופציונלי `GROQ_API_KEY = "gsk_..."`
+2. **Advanced settings → Secrets**: `OPENROUTER_API_KEY = "sk-or-..."` ובאופן אופציונלי `GOOGLE_API_KEY = "..."` (Google AI Studio, חינמי)
    למודל הגיבוי (אף פעם לא במאגר). אם מודל מגיע למגבלת הבקשות, האפליקציה עוברת לבא בתור.
 3. שימו לב: קבצים שנכתבים בזמן ריצה (`clients.csv`, `proposals.csv`) מתאפסים כשהאפליקציה עולה מחדש.
 4. עמוד נחיתה: במאגר **Settings → Pages** → ענף `main`, תיקייה `/docs`.
