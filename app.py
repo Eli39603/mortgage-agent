@@ -22,7 +22,8 @@ EXAMPLES = [
 ]
 MARKS = {"ok": "✔", "warn": "⚠", "fail": "✘", None: ""}
 ALT_LABEL = tools.ALT_LABELS_HE
-CHAT, INTAKE = "💬 ייעוץ", "📝 לקוח חדש"
+CHAT, INTAKE, CLIENTS = "💬 ייעוץ", "📝 לקוח חדש", "👥 לקוחות"
+NAV_KEYS = {CHAT: "nav_chat", INTAKE: "nav_intake", CLIENTS: "nav_clients"}
 
 OCCUPATIONS = {row["label_he"]: occ for occ, row in tools._growth().items()}
 OUTLOOK_HE = {"down": "ירידה", "stable": "יציבה", "moderate_up": "עלייה מתונה", "strong_up": "עלייה חדה"}
@@ -30,8 +31,7 @@ TOLERANCE_HE = {"low": "מפריעות מאוד", "medium": "מפריעות קצ
 EMPLOYMENT_HE = {"salaried": "שכיר/ה", "self_employed": "עצמאי/ת"}
 DWELLING_HE = {"sole": "דירה יחידה", "replacement": "דירה חלופית (משפרי דיור)", "investment": "דירה להשקעה"}
 
-st.set_page_config(page_title="יועץ תמהיל משכנתא", page_icon="🏠", layout="wide",
-                   initial_sidebar_state="collapsed")
+st.set_page_config(page_title="יועץ תמהיל משכנתא", page_icon="🏠", layout="wide")
 
 # Requirement 8: Hebrew, right-to-left. Plus the visual style: light landing-page look,
 # navy text, green accent, amber call-to-action, large rounded cards.
@@ -42,13 +42,10 @@ st.markdown("""
 html, body, .stApp, .stApp p, .stApp div, .stApp li, .stApp label, .stApp button, .stApp input, .stApp textarea,
 .stApp h1, .stApp h2, .stApp h3, .stApp span:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded)
 {font-family: 'Noto Sans Hebrew', 'Segoe UI', Arial, sans-serif !important;}
-.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stSidebar"] {direction: rtl; text-align: right;}
+.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stPopoverBody"] {direction: rtl; text-align: right;}
 [data-testid="stTable"], [data-testid="stDataFrame"], [data-testid="stVegaLiteChart"], pre, code {direction: ltr;}
 .stApp {background: radial-gradient(1200px 500px at 50% -120px, #E7F6EE 0%, #F8FBF9 55%, #FFFFFF 100%);}
 #MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display: none !important;}
-[data-testid="stSidebar"] {background: #fff; border-left: 1px solid var(--line); direction: rtl; text-align: right;}
-/* RTL moves the collapsed sidebar's border into the page as a stray line: hide it when closed */
-[data-testid="stSidebar"][data-collapsed="true"] {border: none; visibility: hidden;}
 header[data-testid="stHeader"] {background: transparent;}
 .block-container {padding-top: 3.2rem; max-width: 1120px;}
 [data-testid="stBottomBlockContainer"] {max-width: 1120px; margin: 0 auto; padding-left: 5rem; padding-right: 5rem;}
@@ -61,12 +58,14 @@ header[data-testid="stHeader"] {background: transparent;}
 .topline {border-bottom: 1px solid var(--line); margin: 6px 0 10px 0;}
 
 /* navigation links */
-.st-key-nav_chat, .st-key-nav_intake {display: flex; align-items: center; justify-content: center;}
-.st-key-nav_chat button, .st-key-nav_intake button {
+.st-key-nav_chat, .st-key-nav_intake, .st-key-nav_clients {display: flex; align-items: center; justify-content: center;}
+.st-key-nav_chat button, .st-key-nav_intake button, .st-key-nav_clients button {
     background: transparent !important; border: none !important; box-shadow: none !important;
     border-bottom: 2px solid transparent !important; border-radius: 0 !important; color: var(--navy) !important;
     font-weight: 600 !important; font-size: 1rem !important; padding: 6px 2px !important; min-height: 0 !important;}
-.st-key-nav_chat button:hover, .st-key-nav_intake button:hover {color: var(--green) !important;}
+.st-key-nav_chat button:hover, .st-key-nav_intake button:hover, .st-key-nav_clients button:hover {color: var(--green) !important;}
+.st-key-back button {color: var(--muted) !important; padding: 0 !important; min-height: 0 !important;}
+.st-key-back button:hover {color: var(--green) !important;}
 
 /* hero */
 .hero {position: relative; text-align: center; padding: 46px 20px 22px 20px; overflow: hidden;}
@@ -135,38 +134,49 @@ if "messages" not in st.session_state:
     st.session_state.model = agent.DEFAULT_MODEL if agent.DEFAULT_MODEL in agent.MODELS else next(iter(agent.MODELS))
     st.session_state.new_client = None
     st.session_state.saved_client = None
+if "nav_history" not in st.session_state:
+    st.session_state.nav_history = []   # screens visited before the current one, for "חזרה"
 
-if st.session_state.get("switch_to"):
-    st.session_state.mode = st.session_state.pop("switch_to")
 
 def go(mode: str) -> None:
-    st.session_state.mode = mode
+    if mode != st.session_state.mode:
+        st.session_state.nav_history = (st.session_state.nav_history + [st.session_state.mode])[-20:]
+        st.session_state.mode = mode
 
 
-# ---------- sidebar: requirement 6 (model picker) and 1 ("new conversation") ----------
-with st.sidebar:
-    st.markdown("### הגדרות")
+def back() -> None:
+    st.session_state.mode = st.session_state.nav_history.pop() if st.session_state.nav_history else CHAT
+
+
+if st.session_state.get("switch_to"):
+    go(st.session_state.pop("switch_to"))
+
+# Site-style navigation: plain text links, the current screen in green with an underline.
+# Settings (requirement 6: model picker; requirement 1: "new conversation") sit in a popover in
+# the top bar instead of a sidebar: a popover closes by itself, a sidebar stays open once opened.
+active = NAV_KEYS[st.session_state.mode]
+top = st.columns([4.4, 1, 1, 1, 1.2], vertical_alignment="center")
+with top[4].popover("הגדרות", icon=":material/settings:", type="tertiary"):
     st.selectbox("מודל", list(agent.MODELS), key="model")
     if st.button("🆕 שיחה חדשה", use_container_width=True):
         new_conversation()
         st.session_state.mode = CHAT
+        st.session_state.nav_history = []
         st.rerun()
     st.caption("אם המודל שנבחר הגיע למגבלת הבקשות, עונה אוטומטית המודל הבא ברשימה.")
     st.caption("האפליקציה רצה בשכבה חינמית: אחרי זמן ללא שימוש היא נרדמת, "
                "והטעינה הראשונה עשויה לקחת כדקה.")
 model = st.session_state.model
-
-
-# Site-style navigation: plain text links, the current screen in green with an underline.
-active = "nav_chat" if st.session_state.mode == CHAT else "nav_intake"
-top = st.columns([6.6, 1, 1], vertical_alignment="center")
 top[0].markdown(f"<style>.st-key-{active} button {{color: var(--green) !important; "
                 f"border-bottom: 2px solid var(--green) !important;}}</style>"
                 '<div class="brand">Mix<span>Advisor</span><small>כלי עזר ליועצי משכנתאות</small></div>',
                 unsafe_allow_html=True)
 top[1].button("דף הבית", key="nav_chat", on_click=go, args=(CHAT,), type="tertiary")
 top[2].button("לקוח חדש", key="nav_intake", on_click=go, args=(INTAKE,), type="tertiary")
+top[3].button("לקוחות", key="nav_clients", on_click=go, args=(CLIENTS,), type="tertiary")
 st.markdown('<div class="topline"></div>', unsafe_allow_html=True)
+if st.session_state.mode != CHAT or st.session_state.nav_history:
+    st.button("→ חזרה", key="back", on_click=back, type="tertiary")
 
 WAVE = ('<svg class="wave" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">'
         '<path d="M0,230 C160,90 300,70 430,170 C560,270 700,280 840,150 C960,40 1080,60 1200,110" '
@@ -275,6 +285,73 @@ def intake_page() -> None:
             st.session_state.queued = f"נתח את {name} (לקוח {cid}) והמלץ על תמהיל."
             st.session_state.saved_client = None
             st.session_state.switch_to = CHAT   # applied before the radio widget is created
+            st.rerun()
+
+
+# ---------- existing clients ----------
+def clients_page() -> None:
+    hero("", "הלקוחות", "הקיימים.", "חיפוש לפי שם או מספר לקוח. בחירת שורה מציגה את כל פרטי השאלון.", small=True)
+    try:
+        rows = tools._read_csv("clients.csv")
+    except OSError:
+        st.error("לא ניתן לקרוא את רשימת הלקוחות כרגע.")
+        return
+    growth = tools._growth()
+    query = st.text_input("חיפוש", placeholder="שם או מספר לקוח", label_visibility="collapsed").strip()
+    if query:
+        rows = ([r for r in rows if r["client_id"] == query] if query.isdigit()
+                else tools.find_clients_by_name(rows, query))
+    if not rows:
+        st.info("לא נמצא לקוח מתאים.")
+        return
+
+    def money(v: str) -> str:
+        return f"{int(v):,}" if v else "חסר"
+
+    table = pd.DataFrame([{
+        "מספר לקוח": int(r["client_id"]), "שם מלא": r["full_name"], "גיל": int(r["age"]) if r["age"] else None,
+        "עיסוק": growth.get(r["occupation"], {}).get("label_he") or r["occupation"],
+        "הכנסה נטו (₪)": money(r["net_income"]), "סכום הלוואה (₪)": money(r["loan_amount"]),
+        "תקופה רצויה": f'{r["goal_years"]} שנים' if r["goal_years"] else "",
+        "סוג הדירה": DWELLING_HE.get(r["dwelling_type"], r["dwelling_type"])} for r in rows])
+    event = st.dataframe(table, hide_index=True, use_container_width=True, key="clients_table",
+                         on_select="rerun", selection_mode="single-row")
+    st.caption(f"{len(rows)} לקוחות · בחרו שורה כדי לראות את הפרטים")
+
+    picked = event.selection.rows
+    if not picked:
+        return
+    p = tools.get_client_profile(int(table.iloc[picked[0]]["מספר לקוח"]))
+    if "error" in p:
+        st.error("לא ניתן לקרוא את פרטי הלקוח.")
+        return
+    details = [("גיל", p["age"]), ("מפרנסים", p["earners"]), ("ילדים", p["children"]),
+               ("עיסוק", p["occupation_he"] or p["occupation"]),
+               ("סוג העסקה", EMPLOYMENT_HE.get(p["employment_type"], p["employment_type"])),
+               ("ותק (שנים)", p["seniority_years"]),
+               ("הכנסה נטו", f'₪{p["net_income"]:,}' if p["net_income"] else "חסר"),
+               ("צפי הכנסה", OUTLOOK_HE.get(p["income_outlook"], p["income_outlook"])),
+               ("מחיר הדירה", f'₪{p["property_price"]:,}' if p["property_price"] else "חסר"),
+               ("הון עצמי", f'₪{p["equity"]:,}' if p["equity"] is not None else "חסר"),
+               ("סכום הלוואה", f'₪{p["loan_amount"]:,}' if p["loan_amount"] else "חסר"),
+               ("סוג הדירה", DWELLING_HE.get(p["dwelling_type"], p["dwelling_type"])),
+               ("תקופה רצויה", f'{p["goal_years"]} שנים' if p["goal_years"] else "לא צוין"),
+               ("החזר מקסימלי", f'₪{p["goal_max_payment"]:,}' if p["goal_max_payment"] else "ללא"),
+               ("פירעון מוקדם", f'בעוד {p["goal_early_repay_year"]} שנים' if p["goal_early_repay_year"] else "ללא"),
+               ("תנודות בהחזר", TOLERANCE_HE.get(p["volatility_tolerance"], p["volatility_tolerance"])),
+               ("חשש מהצמדה למדד", "כן" if p["goal_low_cpi"] else "לא")]
+    chips = "".join(f'<div style="flex:1 1 150px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.04)">'
+                    f'<div style="font-size:.8rem;opacity:.7">{k}</div><div style="font-weight:600">{v}</div></div>'
+                    for k, v in details)
+    with st.container(border=True):
+        st.markdown(f'#### 👤 {p["full_name"]} · לקוח {p["client_id"]}')
+        st.markdown(f'<div style="display:flex;flex-wrap:wrap;gap:8px">{chips}</div>', unsafe_allow_html=True)
+        st.markdown(f'**התוכניות של הלקוח:** {p["plans_text"] or "לא נכתבו"}')
+        if p["missing_fields"]:
+            st.warning("חסרים בשאלון: " + ", ".join(p["missing_fields"]))
+        if st.button(f'🔍 נתח את {p["full_name"]} (לקוח {p["client_id"]})', use_container_width=True):
+            new_conversation()
+            analyze(p["client_id"], p["full_name"])
             st.rerun()
 
 
@@ -393,21 +470,57 @@ def render_mix(result: dict) -> None:
     st.altair_chart(lines + rules + labels, use_container_width=True)
 
 
-def render_steps(steps: list[dict]) -> None:
-    for s in steps:
+def analysis_key(result: dict) -> str:
+    """Identity of a build_mix result: same client and same numbers means the same analysis."""
+    return json.dumps({k: result.get(k) for k in ("client_id", "recommended", "alternatives")},
+                      ensure_ascii=False, sort_keys=True)
+
+
+def analyze(cid: int, name: str) -> None:
+    """Queue an analysis question for one client and open the chat."""
+    st.session_state.queued = f"נתח את {name} (לקוח {cid}) והמלץ על תמהיל."
+    go(CHAT)
+
+
+def candidates_table(candidates: list[dict], msg_index: int, step_index: int) -> None:
+    """Several clients match the name: show them as a table, with one button per client."""
+    st.caption("נמצאו כמה לקוחות בשם הזה:")
+    st.dataframe(pd.DataFrame([{"מספר לקוח": c["client_id"], "שם מלא": c["full_name"], "גיל": c["age"],
+                                "הכנסה נטו (₪)": f'{c["net_income"]:,}' if c["net_income"] else "חסר",
+                                "סכום הלוואה (₪)": f'{c["loan_amount"]:,}' if c["loan_amount"] else "חסר"}
+                               for c in candidates]), hide_index=True)
+    cols = st.columns(min(len(candidates), 4))
+    for n, c in enumerate(candidates):
+        cols[n % len(cols)].button(f'{c["full_name"]} (לקוח {c["client_id"]})', key=f"pick_{msg_index}_{step_index}_{n}",
+                                   on_click=analyze, args=(c["client_id"], c["full_name"]),
+                                   use_container_width=True)
+
+
+def render_steps(steps: list[dict], shown: set[str], msg_index: int) -> None:
+    """Tool steps of one answer. A build_mix analysis already shown earlier in the conversation
+    (a follow-up question about the same client) is not repeated: it stays behind a toggle,
+    so the advisor sees only the answer. A changed analysis (e.g. a rate shock) is shown in full."""
+    for i, s in enumerate(steps):
         with st.expander(f'🔧 {s["tool"]}'):
             st.write("ארגומנטים:")
             st.code(json.dumps(s["args"], ensure_ascii=False, indent=2), language="json")
             st.write("תוצאה:")
             st.code(json.dumps(s["result"], ensure_ascii=False, indent=2), language="json")
+        if s["tool"] == "get_client_profile" and s["result"].get("candidates"):
+            candidates_table(s["result"]["candidates"], msg_index, i)
         if s["tool"] == "build_mix" and "error" not in s["result"]:
-            render_mix(s["result"])
+            key = analysis_key(s["result"])
+            if key not in shown:
+                shown.add(key)
+                render_mix(s["result"])
+            elif st.toggle("הצג ניתוח מלא", key=f"full_{msg_index}_{i}"):
+                render_mix(s["result"])
 
 
-def render_message(m: dict) -> None:
+def render_message(m: dict, shown: set[str], msg_index: int) -> None:
     with st.chat_message(m["role"]):
         if m.get("steps"):
-            render_steps(m["steps"])
+            render_steps(m["steps"], shown, msg_index)
         if m.get("error"):
             st.warning(m["content"])
         else:
@@ -426,8 +539,9 @@ def chat_page() -> None:
         with st.container(key="cta"):
             st.button("התחילו שאלון ללקוח חדש ←", on_click=go, args=(INTAKE,))
         how_it_works()
-    for m in st.session_state.messages:
-        render_message(m)
+    shown: set[str] = set()
+    for n, m in enumerate(st.session_state.messages):
+        render_message(m, shown, n)
 
     # Requirement 2: example questions.
     clicked = None
@@ -469,7 +583,8 @@ def chat_page() -> None:
         history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
         with st.spinner("הסוכן מנתח..."):
             try:
-                r = agent.run_agent(history, model=model, fallback=True)
+                earlier = [s for m in st.session_state.messages for s in m.get("steps", [])]
+                r = agent.run_agent(history, model=model, fallback=True, earlier_steps=earlier)
             except Exception:  # never show a traceback
                 r = {"answer": "אירעה תקלה לא צפויה. נסו שוב או בחרו מודל אחר.", "steps": [],
                      "error": "unexpected", "pending_action": None}
@@ -483,6 +598,8 @@ def chat_page() -> None:
 
 if st.session_state.mode == INTAKE:
     intake_page()
+elif st.session_state.mode == CLIENTS:
+    clients_page()
 else:
     chat_page()
 

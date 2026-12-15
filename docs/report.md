@@ -39,7 +39,7 @@ advisor ──► Streamlit app ──► agent loop (max 6 model calls) ──�
 
 | Tool | Input | Output |
 |---|---|---|
-| `get_client_profile` | `client_id` | questionnaire answers incl. `plans_text`, `missing_fields` |
+| `get_client_profile` | `client_id` or `full_name` | questionnaire answers incl. `plans_text`, `missing_fields`; candidates if a name matches several clients |
 | `project_income` | `client_id, years, income_outlook?` | income per year; growth = mean(occupation, outlook) |
 | `build_mix` | `client_id` + optional goal arguments | 3 alternatives, rules, 4 criteria, risk profile, `recommended` |
 | `save_proposal` | `client_id, alternative, advisor_note` | saved row — executed by the UI only after confirmation |
@@ -108,6 +108,10 @@ scored higher on the normal questions and made no argument errors, not because i
 **Limitation.** Both models score 2/6 on clarify / no-answer questions. We did not tune the
 prompt on these questions: changing the prompt after seeing the evaluation set's failures and
 re-scoring on the same set would overfit to it. A fair test of a fix needs new questions.
+After the evaluation, `get_client_profile` also accepts `full_name` (several matches return the
+candidates and the agent asks which client was meant), with one prompt line for it. The
+evaluated behavior for questions with a client number is unchanged; the name lookup is covered
+by unit tests, not by the evaluation set.
 
 **Budget.** M ≈ 2.8 model calls per question (measured), so R·M ≈ 110 requests per model.
 The OpenRouter free tier allows N_day = 50 requests per day per account, so one run would take

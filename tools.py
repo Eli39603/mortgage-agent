@@ -133,14 +133,49 @@ def risk_profile(profile: dict, income_outlook: str, early_repay_year) -> dict:
 
 # ---------- tool 1 ----------
 
-def get_client_profile(client_id: int) -> dict:
-    """Return the client's questionnaire answers."""
-    if not _is_int(client_id) or client_id <= 0:
+def _normalize_name(name: str) -> str:
+    return " ".join(str(name).split())
+
+
+def find_clients_by_name(rows: list[dict], name: str) -> list[dict]:
+    """Rows whose full_name matches `name`: exact full-name matches if there are any,
+    otherwise rows that contain every word of `name` (e.g. a first name only)."""
+    query = _normalize_name(name)
+    exact = [r for r in rows if _normalize_name(r["full_name"]) == query]
+    if exact:
+        return exact
+    words = query.split()
+    return [r for r in rows if words and all(w in r["full_name"].split() for w in words)]
+
+
+def get_client_profile(client_id: int | None = None, full_name: str | None = None) -> dict:
+    """Return the client's questionnaire answers, by client_id or by full_name.
+
+    By name: one match returns the profile; several matches return an error that asks to
+    clarify, with the candidates (number, name, age, income, loan) so the advisor can choose.
+    """
+    by_name = client_id is None and isinstance(full_name, str) and full_name.strip() != ""
+    if not by_name and (not _is_int(client_id) or client_id <= 0):
         return {"error": f"client_id must be a positive integer, got {client_id!r}"}
     try:
-        row = next((r for r in _read_csv("clients.csv") if r["client_id"] == str(client_id)), None)
+        rows = _read_csv("clients.csv")
     except OSError as e:
         return {"error": f"cannot read client data: {e}"}
+    if by_name:
+        matches = find_clients_by_name(rows, full_name)
+        if not matches:
+            return {"error": f"no client named '{_normalize_name(full_name)}'"}
+        if len(matches) > 1:
+            return {"error": (f"clarify: {len(matches)} clients match '{_normalize_name(full_name)}'. "
+                              "Ask the advisor which one they meant."),
+                    "candidates": [{"client_id": int(r["client_id"]), "full_name": r["full_name"],
+                                    "age": int(r["age"]) if r["age"] else None,
+                                    "net_income": int(r["net_income"]) if r["net_income"] else None,
+                                    "loan_amount": int(r["loan_amount"]) if r["loan_amount"] else None}
+                                   for r in matches]}
+        row = matches[0]
+    else:
+        row = next((r for r in rows if r["client_id"] == str(client_id)), None)
     if row is None:
         return {"error": f"client {client_id} not found"}
 

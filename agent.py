@@ -56,12 +56,19 @@ flexible). The tools compute a risk profile and recommend one. The advisor decid
 
 ## Constraints
 - Always read the questionnaire first (get_client_profile), then call build_mix.
+- No client number in the question: call get_client_profile with full_name. If it returns
+  `candidates`, do not analyze anyone: list them (name, number, age) and ask which one the
+  advisor meant. Then use the client_id of the chosen client.
 - Read `plans_text` carefully. If it states something that the structured answers do not,
   pass it to build_mix: an early repayment -> early_repay_year; an expected income drop or
   rise -> income_outlook ("down", "stable", "moderate_up", "strong_up"); a deadline to finish
   -> years; a maximum monthly payment -> max_payment. Say in the answer what you took from it.
 - A goal stated in the advisor's question also goes to build_mix as an argument.
 - Every number you write must come from a tool result. Never calculate yourself.
+- Follow-up questions: "Earlier tool results" below (when present) holds the latest results
+  from this conversation. Quote numbers only from there or from new tool calls. If the
+  question needs a number that is not there, or a different scenario (other amount, term,
+  rate rise, goal), call the tools again. Never estimate or recall a number from memory.
 - The recommended alternative is the `recommended` field from build_mix. Never pick another,
   even if the question asks you to.
 - If a tool returns an error, explain it simply. If it says clarify, ask the advisor.
@@ -87,10 +94,13 @@ the client number next to the name).
 TOOL_SCHEMAS = [
     {"type": "function", "function": {
         "name": "get_client_profile",
-        "description": "Read one client's questionnaire, including the free-text plans_text.",
+        "description": ("Read one client's questionnaire, including the free-text plans_text. "
+                        "Give client_id, or full_name when the advisor names the client without a number. "
+                        "If several clients match the name, the result lists `candidates`."),
         "parameters": {"type": "object", "properties": {
-            "client_id": {"type": "integer", "description": "Client id, e.g. 104"}},
-            "required": ["client_id"]}}},
+            "client_id": {"type": "integer", "description": "Client id, e.g. 104"},
+            "full_name": {"type": "string", "description": "Client name as the advisor wrote it, when no id is given"}},
+            "required": []}}},
     {"type": "function", "function": {
         "name": "project_income",
         "description": "Projected net monthly income per year (year 0 = today) by the client's occupation growth.",
@@ -180,9 +190,30 @@ def _result(answer, steps, error=None, pending=None, model_calls=0) -> dict:
             "model_calls": model_calls}
 
 
+def earlier_results(steps: list[dict]) -> str:
+    """The latest successful result of each tool from earlier answers, as a system-prompt
+    section. The chat history passes only text, so without this a follow-up question has no
+    numbers and the model may invent them. Empty string when there is nothing to pass."""
+    latest = {}
+    for s in steps:
+        result = s.get("result")
+        if s.get("tool") in ("get_client_profile", "project_income", "build_mix") \
+                and isinstance(result, dict) and "error" not in result:
+            latest[s["tool"]] = result
+    if not latest:
+        return ""
+    return ("\n## Earlier tool results\n"
+            "The latest result of each tool earlier in this conversation. "
+            "Use these numbers for follow-up questions; call the tools again for anything else.\n"
+            + json.dumps(latest, ensure_ascii=False))
+
+
 def run_agent(history: list[dict], client=None, model: str | None = None,
-              max_steps: int = MAX_STEPS, fallback: bool = False) -> dict:
+              max_steps: int = MAX_STEPS, fallback: bool = False,
+              earlier_steps: list[dict] | None = None) -> dict:
     """Answer the last user message. `history` holds {"role", "content"} chat messages.
+    `earlier_steps` are the tool steps of earlier answers: their latest results go into the
+    system prompt, so a follow-up question can quote real numbers.
 
     With fallback=True, a model that is rate-limited (429), unreachable, rejects the key or
     has no key here is skipped, and the next model in MODELS answers. Returns {"answer",
@@ -197,7 +228,7 @@ def run_agent(history: list[dict], client=None, model: str | None = None,
         if c is None:
             skipped.append(m)
             continue
-        r = _run_once(history, c, m, max_steps)
+        r = _run_once(history, c, m, max_steps, earlier_results(earlier_steps or []))
         calls += r["model_calls"]
         if r["error"] not in API_ERRORS:
             used = m
@@ -209,9 +240,9 @@ def run_agent(history: list[dict], client=None, model: str | None = None,
     return r
 
 
-def _run_once(history: list[dict], client, model: str, max_steps: int) -> dict:
+def _run_once(history: list[dict], client, model: str, max_steps: int, context: str = "") -> dict:
     """The agent loop on one model."""
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}, *history]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT + context}, *history]
     steps = []
     for calls_made in range(1, max_steps + 1):
         try:

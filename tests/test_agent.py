@@ -271,3 +271,32 @@ def test_recommendation_mismatch_is_caught_in_code():
     assert agent.recommendation_mismatch("המלצה: גמישה. כי...", steps) is None
     assert agent.recommendation_mismatch("המלצה: **שמרנית**", steps) == "גמישה"
     assert agent.recommendation_mismatch("המלצה: שמרנית", []) is None  # nothing to compare
+
+
+# ---------- follow-up questions get the earlier numbers ----------
+
+def test_follow_up_gets_earlier_tool_results_in_system_prompt():
+    mix = tools.build_mix(143)
+    earlier = [{"tool": "build_mix", "args": {"client_id": 143}, "result": mix},
+               {"tool": "build_mix", "args": {"client_id": 999}, "result": {"error": "x"}}]
+    fake = FakeClient([reply("תשובה")])
+    agent.run_agent(history("ולמה?"), client=fake, model="m", earlier_steps=earlier)
+    system = fake.requests[0]["messages"][0]["content"]
+    assert "## Earlier tool results" in system
+    assert str(mix["alternatives"][1]["payment_now"]) in system
+
+
+def test_no_earlier_section_without_results():
+    fake = FakeClient([reply("תשובה")])
+    agent.run_agent(history(), client=fake, model="m")
+    assert "## Earlier tool results" not in fake.requests[0]["messages"][0]["content"]
+
+
+def test_name_lookup_with_several_matches_returns_candidates_to_the_model():
+    first = tools._read_csv("clients.csv")[0]["full_name"].split()[0]
+    fake = FakeClient([reply(calls=[tool_call("get_client_profile", {"full_name": first})]),
+                       reply("למי התכוונת?")])
+    r = agent.run_agent(history(), client=fake, model="m")
+    result = r["steps"][0]["result"]
+    assert result["error"].startswith("clarify") and len(result["candidates"]) > 1
+    assert r["answer"] == "למי התכוונת?"
