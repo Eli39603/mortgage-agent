@@ -55,8 +55,7 @@ def test_pti_mark_thresholds_inclusive(pti, mark):
 # ---------- risk profile (SPEC.md section 4 table) ----------
 
 def base_profile(**kw):
-    p = {"employment_type": "salaried", "seniority_years": 5, "earners": 2, "children": 0,
-         "volatility_tolerance": "medium"}
+    p = {"employment_type": "salaried", "seniority_years": 5, "earners": 2, "children": 0}
     p.update(kw)
     return p
 
@@ -65,12 +64,11 @@ def test_risk_profile_points_per_factor():
     rp = tools.risk_profile(base_profile(), "stable", None)
     points = {f["factor"]: f["points"] for f in rp["factors"]}
     assert points == {"employment": 1, "seniority": 1, "earners": 1, "children": 0,
-                      "income_outlook": 0, "volatility_tolerance": 0}
+                      "income_outlook": 0, "absorption": 0, "stated_tolerance": 0}
     assert rp["score"] == 3 and rp["preferred"] == "balanced"
 
 
 @pytest.mark.parametrize("profile, outlook, preferred", [
-    (base_profile(volatility_tolerance="low", seniority_years=0, earners=1), "stable", "conservative"),  # 1+0+0-2 = -1
     (base_profile(employment_type="self_employed", earners=1, seniority_years=0), "stable", "conservative"),  # -1
     (base_profile(seniority_years=0, earners=1), "stable", "balanced"),          # boundary: score 1
     (base_profile(), "moderate_up", "flexible"),                                  # boundary: score 4
@@ -82,11 +80,16 @@ def test_risk_profile_preferred_boundaries(profile, outlook, preferred):
     assert tools.risk_profile(profile, outlook, None)["preferred"] == preferred
 
 
+def test_risk_profile_stated_low_tolerance_is_conservative():
+    p = base_profile(seniority_years=0, earners=1)   # 1+0+0, stated low -1 = 0
+    assert tools.risk_profile(p, "stable", None, stated_tolerance="low")["preferred"] == "conservative"
+
+
 def test_risk_profile_zero_score_is_conservative():
-    p = base_profile(earners=1, seniority_years=0, volatility_tolerance="low")   # 1+0+0+0+0-2 = -1
+    p = base_profile(earners=1, seniority_years=0)                                # 1, stated low -1 = 0
     p2 = base_profile(earners=1, seniority_years=0)                               # 1
     p3 = base_profile(employment_type="self_employed", earners=2, seniority_years=0)  # -1+0+1 = 0
-    assert tools.risk_profile(p, "stable", None)["preferred"] == "conservative"
+    assert tools.risk_profile(p, "stable", None, stated_tolerance="low")["preferred"] == "conservative"
     assert tools.risk_profile(p2, "stable", None)["preferred"] == "balanced"
     assert tools.risk_profile(p3, "stable", None)["score"] == 0
     assert tools.risk_profile(p3, "stable", None)["preferred"] == "conservative"
@@ -100,7 +103,7 @@ def test_early_repay_shift_boundary(year, shifted):
 
 
 def test_early_repay_shift_never_beyond_flexible():
-    rp = tools.risk_profile(base_profile(volatility_tolerance="high"), "strong_up", 3)
+    rp = tools.risk_profile(base_profile(), "strong_up", 3, stated_tolerance="high")
     assert rp["preferred"] == "flexible" and rp["early_repay_shift"] is False
 
 
@@ -329,9 +332,10 @@ def test_recommendation_changes_with_income_outlook():
 
 
 def test_recommendation_nearest_when_preferred_excluded_by_cap():
-    # 146: flexible profile, but the 6,500 cap from plans_text excludes flexible -> balanced.
-    assert tools.build_mix(146)["recommended"] == "flexible"
-    r = tools.build_mix(146, max_payment=6500)
+    # 146 with a stated high tolerance: flexible profile, but the 6,500 cap from plans_text
+    # excludes flexible -> balanced.
+    assert tools.build_mix(146, stated_tolerance="high")["recommended"] == "flexible"
+    r = tools.build_mix(146, max_payment=6500, stated_tolerance="high")
     flexible = next(a for a in r["alternatives"] if a["name"] == "flexible")
     assert flexible["meets_max_payment"] is False
     assert r["recommended"] == "balanced"
@@ -390,3 +394,112 @@ def test_save_invalid_input_writes_nothing(tmp_data, client_id, alt):
     assert "error" in tools.save_proposal(client_id, alt, "note")
     with open(tmp_data / "proposals.csv", encoding="utf-8") as f:
         assert len(list(csv.DictReader(f))) == 0
+
+
+def test_save_keeps_the_recommendation_that_was_shown(tmp_data):
+    shown = tools.build_mix(104, years=30, max_payment=4000)  # differs from the default run
+    r = tools.save_proposal(104, "conservative", "", analysis=shown)
+    assert r["saved"] is True and r["recommended"] == (shown["recommended"] or "")
+
+
+def test_save_rejects_analysis_of_another_client(tmp_data):
+    assert "error" in tools.save_proposal(104, "balanced", "", analysis=tools.build_mix(117))
+
+
+def test_save_rejects_alternative_not_in_analysis(tmp_data):
+    shown = dict(tools.build_mix(104), alternatives=[])
+    assert "error" in tools.save_proposal(104, "balanced", "", analysis=shown)
+
+
+@pytest.mark.parametrize("years", [1, 3, 5, 30])
+def test_pti_after_the_loan_ends_is_zero(years):
+    r = tools.build_mix(143, years=years)  # 143 has no early repayment in the form
+    for a in r["alternatives"]:
+        if years <= 5:
+            assert a["pti_in_5_years"] == 0
+        else:
+            assert a["pti_in_5_years"] > 0
+        assert all(p["pti"] == 0 for p in a["pti_by_year"] if p["year"] >= years)
+        assert all(p["pti"] > 0 for p in a["pti_by_year"] if p["year"] < years)
+
+
+def test_early_repay_after_the_loan_ends_is_error():
+    assert "error" in tools.build_mix(104, years=10, early_repay_year=10)
+    assert "error" not in tools.build_mix(104, years=10, early_repay_year=9)
+
+
+# ---------- get_client_profile by name ----------
+
+def test_profile_by_full_name_normal():
+    p = tools.get_client_profile(full_name="דוד רוזן")
+    assert p["client_id"] == 104
+
+
+def test_profile_by_name_ignores_extra_spaces():
+    assert tools.get_client_profile(full_name="  דוד   רוזן ")["client_id"] == 104
+
+
+def test_profile_by_name_unknown():
+    assert "error" in tools.get_client_profile(full_name="אין כזה לקוח")
+
+
+@pytest.mark.parametrize("bad", ["", "   ", None, 5])
+def test_profile_by_name_invalid(bad):
+    assert "error" in tools.get_client_profile(full_name=bad)
+
+
+def test_profile_by_ambiguous_name_asks_to_clarify():
+    rows = tools._read_csv("clients.csv")
+    first = rows[0]["full_name"].split()[0]
+    expected = {int(r["client_id"]) for r in rows if first in r["full_name"].split()}
+    assert len(expected) > 1  # the data has repeated first names
+    r = tools.get_client_profile(full_name=first)
+    assert r["error"].startswith("clarify")
+    assert {c["client_id"] for c in r["candidates"]} == expected
+
+
+def test_find_by_name_exact_match_wins_over_partial():
+    rows = [{"full_name": "דנה כהן"}, {"full_name": "דנה כהן לוי"}]
+    assert tools.find_clients_by_name(rows, "דנה כהן") == [rows[0]]
+
+
+def test_find_by_name_same_full_name_twice_returns_both():
+    rows = [{"full_name": "דנה כהן"}, {"full_name": "דנה  כהן"}]
+    assert tools.find_clients_by_name(rows, "דנה כהן") == rows
+
+
+def test_profile_client_id_wins_over_name():
+    assert tools.get_client_profile(104, full_name="שם אחר")["client_id"] == 104
+
+
+
+# ---------- absorption capacity (computed, not self-reported) ----------
+
+@pytest.mark.parametrize("pti, points", [(None, 0), (0.30, 2), (0.3001, 0), (0.40, 0), (0.4001, -2)])
+def test_absorption_points_thresholds_inclusive(pti, points):
+    assert tools.absorption_points(pti) == points
+
+
+def test_absorption_uses_balanced_pti_after_shock():
+    r = tools.build_mix(104)
+    balanced = next(a for a in r["alternatives"] if a["name"] == "balanced")
+    rp = r["risk_profile"]
+    assert rp["pti_after_shock_balanced"] == balanced["pti_after_shock"]
+    points = {f["factor"]: f["points"] for f in rp["factors"]}
+    assert points["absorption"] == tools.absorption_points(balanced["pti_after_shock"])
+
+
+def test_questionnaire_self_report_is_ignored():
+    # client 104's stored self-report does not change the risk profile
+    points = {f["factor"]: f["points"] for f in tools.build_mix(104)["risk_profile"]["factors"]}
+    assert "volatility_tolerance" not in points and points["stated_tolerance"] == 0
+
+
+def test_stated_tolerance_moves_score_by_one():
+    base = tools.build_mix(104)["risk_profile"]["score"]
+    assert tools.build_mix(104, stated_tolerance="high")["risk_profile"]["score"] == base + 1
+    assert tools.build_mix(104, stated_tolerance="low")["risk_profile"]["score"] == base - 1
+
+
+def test_invalid_stated_tolerance_is_error():
+    assert "error" in tools.build_mix(104, stated_tolerance="very_low")

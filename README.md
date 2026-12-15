@@ -14,11 +14,15 @@ recommend; the agent explains. **The advisor decides.**
 ## What it does
 
 1. The advisor fills a **questionnaire** with the client in the app: family, occupation,
-   employment, income and its expected change, the deal, goals, how much payment changes
-   bother the client, and a free-text answer about plans for the next 5 years.
+   employment, income and its expected change, the deal, goals, and a free-text answer about
+   plans for the next 5 years. The capacity to absorb a rate rise is computed from the data;
+   the client does not rate themselves.
 2. The advisor asks, e.g. *"Analyze client 143 and recommend a mix"*.
 3. The agent reads the questionnaire and turns the free text into tool arguments
-   (e.g. "my parents will help us with 200K in 4 years" → early repayment in year 4).
+   (e.g. "I finish my residency in 4 years and my income will rise" → rising income outlook:
+   the payment burden is computed on the projected income, and the recommendation leans to the
+   flexible alternative because the client can absorb a rate rise;
+   "my parents will help us with 200K in 4 years" → early repayment in year 4).
 4. The tools project income (occupation + client outlook), build 3 alternatives
    (conservative, balanced, flexible), check the rules, compute a **risk profile**
    and recommend the alternative that fits it.
@@ -29,7 +33,7 @@ recommend; the agent explains. **The advisor decides.**
 ## Architecture
 
 ```
-advisor question ──► agent loop (agent.py, max 6 steps) ──► LLM (OpenRouter, free model)
+advisor question ──► agent loop (agent.py, max 6 steps) ──► LLM (Google Gemini / OpenRouter, free tier)
                           │  ▲
               tool call   ▼  │  JSON result / {"error": ...}
                       tools.py (deterministic, all calculations)
@@ -48,7 +52,7 @@ advisor question ──► agent loop (agent.py, max 6 steps) ──► LLM (Ope
 loan-to-value ≤ 75% / 70% / 50% (sole / replacement / investment), at least 1/3 fixed rate, term ≤ 30 years.
 **Stated assumption:** CPI-linked tracks are indexed by 2%/year for total cost only.
 
-Full specification: [SPEC.md](SPEC.md).
+Full specification: [SPEC.md](SPEC.md). A one-page overview of the project structure: [docs/structure.html](docs/structure.html).
 
 ## Setup
 
@@ -56,16 +60,23 @@ Full specification: [SPEC.md](SPEC.md).
 python -m venv .venv
 .venv\Scripts\activate            # Windows  (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
-copy .env.example .env            # then put your OpenRouter key in .env
+copy .env.example .env            # then put your Google AI Studio (and optionally OpenRouter) key in .env
 ```
 
 `.env` is git-ignored. Never commit an API key.
+
+**Optional, Supabase storage (the live app).** On Streamlit Cloud the files in `data/` are reset
+when the app restarts, so new clients, saved proposals and rate edits would be lost. With
+`STORAGE=supabase`, `SUPABASE_URL` and `SUPABASE_KEY` (the project's secret key, in `.env` or
+Streamlit Secrets only), `storage.py` keeps `clients`, `proposals` and `rates` in Supabase.
+Create the tables with `supabase/schema.sql` (SQL editor), then copy the synthetic data with
+`python supabase/seed.py`. Tests and the evaluation always use the local CSV files.
 
 ## Run
 
 ```bash
 streamlit run app.py              # the app
-pytest -q                         # unit tests (no API key needed)
+pytest -q                         # unit tests (no API key needed; also run by GitHub Actions on every PR)
 python data/generate.py           # regenerate the synthetic data
 ```
 
@@ -86,7 +97,8 @@ eval/              evaluation set, scorer, runner, report
 ## Deploy (free)
 
 1. Sign in at https://share.streamlit.io with GitHub → **Create app** → repo `Eli39603/mortgage-agent`, branch `main`, file `app.py`.
-2. **Advanced settings → Secrets**: `OPENROUTER_API_KEY = "sk-or-..."` (never in the repo).
+2. **Advanced settings → Secrets**: `GOOGLE_API_KEY = "..."` (Google AI Studio, free; the default models) and, optionally, `OPENROUTER_API_KEY = "sk-or-..."`
+   for the backup model (never in the repo). If a model hits its rate limit, the app switches to the next one.
 3. Note: files written at runtime (`clients.csv`, `proposals.csv`) reset when the app restarts.
 4. Landing page: repo **Settings → Pages** → branch `main`, folder `/docs`.
 
@@ -96,7 +108,14 @@ Report draft: [docs/report.md](docs/report.md) · [Hebrew](docs/report.he.md).
 
 - [x] Spec, data, tools, agent loop, app, questionnaire
 - [x] Evaluation set (40 questions) and code
-- [ ] Evaluation runs on 2 models (free tier: 50 requests/day)
+- [x] Evaluation completed on 2 Gemini models (40 questions per model)
 - [x] Landing page and report draft
 - [x] Deployment (Streamlit Community Cloud)
 - [ ] GitHub Pages
+
+
+## Known limitations
+
+- Both evaluated models passed only 2 of 6 clarification/no-answer cases.
+- Future income projections are estimates, not guarantees.
+- Only synthetic data should be used.

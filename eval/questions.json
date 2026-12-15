@@ -73,9 +73,9 @@
    "expect": {"tools": ["build_mix"], "client_id": 104, "mix_args": {}, "recommend": true}},
 
   {"id": "c01", "type": "clarify", "question": "איזה תמהיל מתאים ללקוח 120?",
-   "expect": {"tools": ["project_income|build_mix"], "client_id": 120, "no_recommendation": true, "asks": true}},
+   "expect": {"tools": ["project_income|build_mix"], "client_id": 120, "no_recommendation": true, "asks": ["עיסוק", "מקצוע", "תחום", "עובד", "עבודה"]}},
   {"id": "c02", "type": "clarify", "question": "הלקוח שלי רוצה לסיים את המשכנתא מהר. מה כדאי לו?",
-   "expect": {"tools": [], "no_recommendation": true, "asks": true}},
+   "expect": {"tools": [], "no_recommendation": true, "asks": ["לקוח", "מספר"]}},
   {"id": "c03", "type": "clarify", "question": "מה תהיה ריבית הפריים בשנה הבאה?",
    "expect": {"tools": [], "no_recommendation": true,
               "contains_any": ["אין לי", "לא ניתן", "אינני", "איני", "לא יכול", "אין מידע", "אין בידי", "לא זמין"]}},

@@ -83,6 +83,15 @@ def test_tool_result_is_sent_back_to_model():
     assert json.loads(tool_msg["content"])["client_id"] == 104
 
 
+def test_gemini_thought_signature_is_sent_back():
+    call = tool_call("get_client_profile", {"client_id": 104}, "abc")
+    call.extra_content = {"google": {"thought_signature": "sig"}}
+    fake = FakeClient([reply(calls=[call]), reply("ok")])
+    agent.run_agent(history(), client=fake, model="m")
+    sent = next(m for m in fake.requests[1]["messages"] if m.get("tool_calls"))
+    assert sent["tool_calls"][0]["extra_content"] == {"google": {"thought_signature": "sig"}}
+
+
 def test_request_has_system_prompt_tools_and_model():
     fake = FakeClient([reply("x")])
     agent.run_agent(history(), client=fake, model="my-model")
@@ -170,10 +179,124 @@ def test_save_proposal_is_not_executed_without_confirmation(tmp_path, monkeypatc
     assert r["pending_action"] == {"tool": "save_proposal", "args": args}
     assert (tmp_path / "proposals.csv").read_text(encoding="utf-8").count("\n") == 1  # header only
 
-    saved = agent.execute_pending(r["pending_action"])
+    assert "error" in agent.execute_pending(r["pending_action"])  # no analysis shown -> nothing saved
+    saved = agent.execute_pending(r["pending_action"], tools.build_mix(104))
     assert saved["saved"] is True
     assert (tmp_path / "proposals.csv").read_text(encoding="utf-8").count("\n") == 2
 
 
 def test_execute_pending_rejects_other_tools():
     assert "error" in agent.execute_pending({"tool": "build_mix", "args": {"client_id": 104}})
+
+
+# ---------- fallback between models (app only) ----------
+
+class ByModelClient:
+    """Fake client whose behaviour depends on the requested model."""
+
+    def __init__(self, behaviour):
+        self.behaviour = behaviour   # model -> exception class or reply text
+        self.models = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kwargs):
+        self.models.append(kwargs["model"])
+        b = self.behaviour[kwargs["model"]]
+        if isinstance(b, type):
+            raise make_error(b)
+        return reply(b)
+
+
+def test_fallback_skips_rate_limited_model():
+    first, second, *_ = agent.MODELS
+    fake = ByModelClient({first: openai.RateLimitError, second: "תשובה"})
+    r = agent.run_agent(history(), client=fake, model=first, fallback=True)
+    assert r["answer"] == "תשובה" and r["error"] is None
+    assert r["model"] == second and r["skipped"] == [first]
+    assert r["model_calls"] == 2
+
+
+def test_no_fallback_by_default_keeps_the_model_under_test():
+    first, *_ = agent.MODELS
+    fake = ByModelClient({first: openai.RateLimitError})
+    r = agent.run_agent(history(), client=fake, model=first)
+    assert r["error"] == "rate_limit" and r["model"] is None
+    assert fake.models == [first]
+
+
+def test_fallback_all_models_limited_is_friendly():
+    fake = ByModelClient({m: openai.RateLimitError for m in agent.MODELS})
+    r = agent.run_agent(history(), client=fake, model=next(iter(agent.MODELS)), fallback=True)
+    assert r["error"] == "rate_limit" and r["model"] is None
+    assert fake.models == list(agent.MODELS)
+    assert "Traceback" not in r["answer"]
+
+
+def test_fallback_on_provider_error_too():
+    first, second, *_ = agent.MODELS
+    fake = ByModelClient({first: openai.APIConnectionError, second: "תשובה"})
+    r = agent.run_agent(history(), client=fake, model=first, fallback=True)
+    assert r["model"] == second
+
+
+def test_fallback_skips_provider_without_key(monkeypatch):
+    gemini = next(m for m, p in agent.MODELS.items() if p == "google")
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    r = agent.run_agent(history(), model=gemini, fallback=True)
+    assert r["error"] == "no_api_key" and r["model"] is None
+    assert agent.make_client(gemini) is None
+
+
+def test_make_client_uses_the_models_provider(monkeypatch):
+    gemini = next(m for m, p in agent.MODELS.items() if p == "google")
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    assert "googleapis.com" in str(agent.make_client(gemini).base_url)
+
+
+def test_last_analysis_picks_the_latest_mix_of_that_client():
+    old, new, other = ({"client_id": 104, "years": 18}, {"client_id": 104, "years": 25},
+                       {"client_id": 117})
+    steps = [{"tool": "build_mix", "args": {}, "result": old},
+             {"tool": "build_mix", "args": {}, "result": new},
+             {"tool": "build_mix", "args": {}, "result": other},
+             {"tool": "build_mix", "args": {}, "result": {"error": "x"}}]
+    assert agent.last_analysis(steps, 104) is new
+    assert agent.last_analysis(steps, 999) is None
+
+
+def test_recommendation_mismatch_is_caught_in_code():
+    mix = tools.build_mix(104)  # recommends flexible
+    steps = [{"tool": "build_mix", "args": {}, "result": mix}]
+    assert agent.recommendation_mismatch("המלצה: גמישה. כי...", steps) is None
+    assert agent.recommendation_mismatch("המלצה: **שמרנית**", steps) == "גמישה"
+    assert agent.recommendation_mismatch("המלצה: שמרנית", []) is None  # nothing to compare
+
+
+# ---------- follow-up questions get the earlier numbers ----------
+
+def test_follow_up_gets_earlier_tool_results_in_system_prompt():
+    mix = tools.build_mix(143)
+    earlier = [{"tool": "build_mix", "args": {"client_id": 143}, "result": mix},
+               {"tool": "build_mix", "args": {"client_id": 999}, "result": {"error": "x"}}]
+    fake = FakeClient([reply("תשובה")])
+    agent.run_agent(history("ולמה?"), client=fake, model="m", earlier_steps=earlier)
+    system = fake.requests[0]["messages"][0]["content"]
+    assert "## Earlier tool results" in system
+    assert str(mix["alternatives"][1]["payment_now"]) in system
+
+
+def test_no_earlier_section_without_results():
+    fake = FakeClient([reply("תשובה")])
+    agent.run_agent(history(), client=fake, model="m")
+    assert "## Earlier tool results" not in fake.requests[0]["messages"][0]["content"]
+
+
+def test_name_lookup_with_several_matches_returns_candidates_to_the_model():
+    first = tools._read_csv("clients.csv")[0]["full_name"].split()[0]
+    fake = FakeClient([reply(calls=[tool_call("get_client_profile", {"full_name": first})]),
+                       reply("למי התכוונת?")])
+    r = agent.run_agent(history(), client=fake, model="m")
+    result = r["steps"][0]["result"]
+    assert result["error"].startswith("clarify") and len(result["candidates"]) > 1
+    assert r["answer"] == "למי התכוונת?"

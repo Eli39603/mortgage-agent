@@ -4,9 +4,10 @@ Every tool is deterministic, returns a JSON-serializable dict, and returns
 {"error": "..."} instead of raising. All calculations live here, not in the model.
 """
 
-import csv
 from datetime import datetime
 from pathlib import Path
+
+import storage
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
@@ -19,6 +20,11 @@ NOTE_MAX_LEN = 300
 PTI_CHART_YEARS = 10   # pti_by_year covers years 0..10 (or the term, if shorter)
 CPI_ASSUMPTION = 0.02  # stated assumption for total cost of CPI-linked tracks, not a forecast
 EARLY_REPAY_SHIFT_YEARS = 7
+# Absorption capacity: PTI of the balanced alternative after the rate shock.
+# At or below this the client can absorb a rate rise well (+2); above PTI_OK it is weak (-2).
+ABSORB_STRONG_PTI = 0.30
+TOLERANCES = ("low", "medium", "high")
+MAX_AGE_AT_END = 85    # common bank policy (not Directive 329): the loan ends by this age
 
 OUTLOOK_GROWTH = {"down": -0.03, "stable": 0.0, "moderate_up": 0.04, "strong_up": 0.10}
 ORDER = ["conservative", "balanced", "flexible"]
@@ -33,15 +39,17 @@ ALT_LABELS_HE = {"conservative": "שמרנית", "balanced": "מאוזנת", "fl
 
 INT_FIELDS = ("client_id", "age", "earners", "children", "seniority_years", "net_income",
               "equity", "property_price", "loan_amount", "goal_years", "goal_max_payment",
-              "goal_early_repay_year", "goal_low_cpi")
-OPTIONAL_FIELDS = ("goal_max_payment", "goal_early_repay_year", "goal_low_cpi", "plans_text")
+              "goal_early_repay_year", "goal_low_cpi", "monthly_obligations")
+OPTIONAL_FIELDS = ("goal_max_payment", "goal_early_repay_year", "goal_low_cpi", "plans_text",
+                   "volatility_tolerance",  # legacy self-report, no longer asked or used
+                   "monthly_obligations")
 
 
 # ---------- data access ----------
 
 def _read_csv(name: str) -> list[dict]:
-    with open(DATA_DIR / name, encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+    """Rows of a data table: a CSV in data/, or Supabase in the live app (storage.py)."""
+    return storage.read_rows(DATA_DIR, name)
 
 
 def _tracks() -> dict[str, dict]:
@@ -55,6 +63,24 @@ def _tracks() -> dict[str, dict]:
         }
         for row in _read_csv("tracks.csv")
     }
+
+
+def _rate_table() -> list[dict]:
+    """Rows of data/rates.csv; an empty list when the file is missing (base rates are used)."""
+    try:
+        rows = _read_csv("rates.csv")
+    except FileNotFoundError:
+        return []
+    return [{"track": r["track"], "ltv_max": float(r["ltv_max"]), "years_max": int(r["years_max"]),
+             "annual_rate": float(r["annual_rate"])} for r in rows]
+
+
+def track_rate(track: str, ltv: float, years: int, table: list[dict], base_rate: float) -> float:
+    """Rate of `track` for this LTV and term: the first table row whose brackets contain both
+    (smallest ltv_max, then smallest years_max). Falls back to the track's base rate."""
+    rows = sorted((r for r in table if r["track"] == track and ltv <= r["ltv_max"] + 1e-9
+                   and years <= r["years_max"]), key=lambda r: (r["ltv_max"], r["years_max"]))
+    return rows[0]["annual_rate"] if rows else base_rate
 
 
 def _growth() -> dict[str, dict]:
@@ -102,8 +128,23 @@ def pti_mark(pti: float) -> str:
     return "fail"
 
 
-def risk_profile(profile: dict, income_outlook: str, early_repay_year) -> dict:
-    """Risk-profile points per factor and the preferred alternative (SPEC.md section 4)."""
+def absorption_points(pti_after_shock: float | None) -> int:
+    """Points for the client's capacity to absorb a rate rise, computed from the data:
+    PTI (with other loans) of the balanced alternative after the rate shock."""
+    if pti_after_shock is None:
+        return 0
+    if pti_after_shock <= ABSORB_STRONG_PTI:
+        return 2
+    return 0 if pti_after_shock <= PTI_OK else -2
+
+
+def risk_profile(profile: dict, income_outlook: str, early_repay_year,
+                 pti_after_shock: float | None = None, stated_tolerance: str | None = None) -> dict:
+    """Risk-profile points per factor and the preferred alternative (SPEC.md section 4).
+
+    The client does not rate their own sensitivity: absorption capacity is computed from
+    the data, and a preference counts only when the client stated it in plans_text (the
+    model passes it as `stated_tolerance`)."""
     factors = [
         ("employment", "סוג העסקה",
          1 if profile.get("employment_type") == "salaried" else -1),
@@ -115,8 +156,10 @@ def risk_profile(profile: dict, income_outlook: str, early_repay_year) -> dict:
          -1 if (profile.get("children") or 0) >= 3 else 0),
         ("income_outlook", "צפי ההכנסה",
          {"down": -2, "stable": 0, "moderate_up": 1, "strong_up": 2}[income_outlook]),
-        ("volatility_tolerance", "סבילות לתנודות בהחזר",
-         {"low": -2, "medium": 0, "high": 2}.get(profile.get("volatility_tolerance"), 0)),
+        ("absorption", "יכולת ספיגה של עליית ריבית",
+         absorption_points(pti_after_shock)),
+        ("stated_tolerance", "רגישות לתנודות שהלקוח ציין",
+         {"low": -1, "high": 1}.get(stated_tolerance, 0)),
     ]
     score = sum(points for _key, _label, points in factors)
     rank = 0 if score <= 0 else (1 if score <= 3 else 2)
@@ -125,6 +168,7 @@ def risk_profile(profile: dict, income_outlook: str, early_repay_year) -> dict:
         rank += 1
     return {
         "score": score,
+        "pti_after_shock_balanced": pti_after_shock,
         "factors": [{"factor": k, "label_he": label, "points": p} for k, label, p in factors],
         "early_repay_shift": shifted,
         "preferred": ORDER[rank],
@@ -133,14 +177,49 @@ def risk_profile(profile: dict, income_outlook: str, early_repay_year) -> dict:
 
 # ---------- tool 1 ----------
 
-def get_client_profile(client_id: int) -> dict:
-    """Return the client's questionnaire answers."""
-    if not _is_int(client_id) or client_id <= 0:
+def _normalize_name(name: str) -> str:
+    return " ".join(str(name).split())
+
+
+def find_clients_by_name(rows: list[dict], name: str) -> list[dict]:
+    """Rows whose full_name matches `name`: exact full-name matches if there are any,
+    otherwise rows that contain every word of `name` (e.g. a first name only)."""
+    query = _normalize_name(name)
+    exact = [r for r in rows if _normalize_name(r["full_name"]) == query]
+    if exact:
+        return exact
+    words = query.split()
+    return [r for r in rows if words and all(w in r["full_name"].split() for w in words)]
+
+
+def get_client_profile(client_id: int | None = None, full_name: str | None = None) -> dict:
+    """Return the client's questionnaire answers, by client_id or by full_name.
+
+    By name: one match returns the profile; several matches return an error that asks to
+    clarify, with the candidates (number, name, age, income, loan) so the advisor can choose.
+    """
+    by_name = client_id is None and isinstance(full_name, str) and full_name.strip() != ""
+    if not by_name and (not _is_int(client_id) or client_id <= 0):
         return {"error": f"client_id must be a positive integer, got {client_id!r}"}
     try:
-        row = next((r for r in _read_csv("clients.csv") if r["client_id"] == str(client_id)), None)
+        rows = _read_csv("clients.csv")
     except OSError as e:
         return {"error": f"cannot read client data: {e}"}
+    if by_name:
+        matches = find_clients_by_name(rows, full_name)
+        if not matches:
+            return {"error": f"no client named '{_normalize_name(full_name)}'"}
+        if len(matches) > 1:
+            return {"error": (f"clarify: {len(matches)} clients match '{_normalize_name(full_name)}'. "
+                              "Ask the advisor which one they meant."),
+                    "candidates": [{"client_id": int(r["client_id"]), "full_name": r["full_name"],
+                                    "age": int(r["age"]) if r["age"] else None,
+                                    "net_income": int(r["net_income"]) if r["net_income"] else None,
+                                    "loan_amount": int(r["loan_amount"]) if r["loan_amount"] else None}
+                                   for r in matches]}
+        row = matches[0]
+    else:
+        row = next((r for r in rows if r["client_id"] == str(client_id)), None)
     if row is None:
         return {"error": f"client {client_id} not found"}
 
@@ -154,6 +233,7 @@ def get_client_profile(client_id: int) -> dict:
         if value == "" and key not in OPTIONAL_FIELDS:
             missing.append(key)
     profile["goal_low_cpi"] = bool(profile.get("goal_low_cpi"))
+    profile["monthly_obligations"] = profile.get("monthly_obligations") or 0
     growth = _growth()
     profile["occupation_known"] = profile["occupation"] in growth
     profile["occupation_he"] = growth.get(profile["occupation"], {}).get("label_he")
@@ -211,7 +291,7 @@ def _apply_cpi_cap(shares: dict, tracks: dict, cap) -> dict:
 
 
 def _build_alternative(name, shares, tracks, loan, years, incomes,
-                       rate_shock, early_repay_year, max_payment) -> dict:
+                       rate_shock, early_repay_year, max_payment, obligations: int = 0) -> dict:
     income_now, income_5y = incomes[0], incomes[5]
     amounts = {t: round(loan * s) for t, s in shares.items()}
     amounts["fixed_unlinked"] += loan - sum(amounts.values())  # rounding remainder
@@ -236,9 +316,10 @@ def _build_alternative(name, shares, tracks, loan, years, incomes,
     variable_share = sum(a for t, a in amounts.items() if tracks[t]["is_variable"]) / loan
     cpi_share = sum(a for t, a in amounts.items() if tracks[t]["is_cpi_linked"]) / loan
     payment_now = round(pay_now)
-    pti_now = pay_now / income_now
-    pti_5y = pay_now / income_5y
-    pti_shock = pay_shock / income_now
+    # PTI counts the client's other monthly loan payments too (assumed constant over the term).
+    pti_now = (pay_now + obligations) / income_now
+    pti_5y = ((pay_now if years > 5 else 0.0) + obligations) / income_5y  # a loan of 5 years or less is repaid by then
+    pti_shock = (pay_shock + obligations) / income_now
     return {
         "name": name,
         "label_he": ALT_LABELS_HE[name],
@@ -248,7 +329,7 @@ def _build_alternative(name, shares, tracks, loan, years, incomes,
         "pti_now": round(pti_now, 4),
         "pti_in_5_years": round(pti_5y, 4),
         "pti_after_shock": round(pti_shock, 4),
-        "pti_by_year": [{"year": y, "pti": round(pay_now / incomes[y], 4)}
+        "pti_by_year": [{"year": y, "pti": round(((pay_now if y < years else 0.0) + obligations) / incomes[y], 4)}
                         for y in range(min(PTI_CHART_YEARS, years) + 1)],
         "total_interest": round(interest),
         "variable_share": round(variable_share, 4),
@@ -282,7 +363,7 @@ def _recommend(alternatives: list[dict], preferred: str) -> tuple[str | None, st
 def build_mix(client_id: int, loan_amount: int | None = None, years: int | None = None,
               max_payment: int | None = None, early_repay_year: int | None = None,
               max_cpi_share: float | None = None, income_outlook: str | None = None,
-              rate_shock: float = 0.02) -> dict:
+              rate_shock: float = 0.02, stated_tolerance: str | None = None) -> dict:
     """Build 3 mix alternatives, check the rules, compute the risk profile and recommend one."""
     profile = get_client_profile(client_id)
     if "error" in profile:
@@ -308,8 +389,13 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         return {"error": f"max_cpi_share must be between 0 and 1, got {max_cpi_share!r}"}
     if outlook not in OUTLOOK_GROWTH:
         return {"error": f"income_outlook must be one of {list(OUTLOOK_GROWTH)}, got {outlook!r}"}
+    if stated_tolerance is not None and stated_tolerance not in TOLERANCES:
+        return {"error": f"stated_tolerance must be one of {list(TOLERANCES)}, got {stated_tolerance!r}"}
     if early_repay_year is not None and (not _is_int(early_repay_year) or early_repay_year < 1):
         return {"error": f"early_repay_year must be a positive integer, got {early_repay_year!r}"}
+    if early_repay_year is not None and early_repay_year >= years:
+        return {"error": f"early_repay_year ({early_repay_year}) must be before the end of the loan "
+                         f"({years} years)"}
     dwelling = profile.get("dwelling_type") or "sole"
     ltv_limit = LTV_LIMITS.get(dwelling, LTV_LIMITS["sole"])
     ltv = loan / profile["property_price"]
@@ -317,6 +403,15 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         return {"error": f"LTV is {ltv:.0%}, above the {ltv_limit:.0%} limit for a {dwelling} dwelling; "
                          f"no mix is allowed for this loan amount",
                 "ltv": round(ltv, 4), "ltv_limit": ltv_limit}
+    age = profile.get("age")
+    age_at_end = age + years if age is not None else None
+    if age_at_end is not None and age_at_end > MAX_AGE_AT_END:
+        max_years = MAX_AGE_AT_END - age
+        return {"error": f"the client would be {age_at_end} at the end of the loan, above the "
+                         f"age-{MAX_AGE_AT_END} limit; the longest term allowed is {max_years} years",
+                "age_at_end": age_at_end, "max_age_at_end": MAX_AGE_AT_END,
+                "max_years": max(max_years, 0)}
+    obligations = profile["monthly_obligations"]
 
     income = project_income(client_id, PTI_CHART_YEARS, outlook)
     if "error" in income:
@@ -324,9 +419,12 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
     incomes = [row["net_income"] for row in income["incomes"]]
 
     tracks = _tracks()
+    table = _rate_table()
+    for t, info in tracks.items():  # rate for this client's LTV and term (data/rates.csv)
+        info["annual_rate"] = track_rate(t, ltv, years, table, info["annual_rate"])
     alternatives = [
         _build_alternative(name, _apply_cpi_cap(shares, tracks, max_cpi_share), tracks, loan, years,
-                           incomes, rate_shock, early_repay_year, max_payment)
+                           incomes, rate_shock, early_repay_year, max_payment, obligations)
         for name, shares in TEMPLATES.items()
     ]
     cheapest = min(alternatives, key=lambda a: a["total_interest"])["name"]
@@ -334,15 +432,21 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         a["criteria"]["total_cost"] = "ok" if a["name"] == cheapest else "fail"
         a["score"] = sum(v == "ok" for v in a["criteria"].values())
 
-    profile_risk = risk_profile(profile, outlook, early_repay_year)
+    balanced = next(a for a in alternatives if a["name"] == "balanced")
+    profile_risk = risk_profile(profile, outlook, early_repay_year,
+                                balanced["pti_after_shock"], stated_tolerance)
     recommended, reason = _recommend(alternatives, profile_risk["preferred"])
 
     return {
         "client_id": client_id,
+        "full_name": profile.get("full_name", ""),
         "loan_amount": loan,
         "years": years,
         "ltv": round(ltv, 4),
         "dwelling_type": dwelling,
+        "age_at_end": age_at_end,
+        "monthly_obligations": obligations,
+        "rates": {t: info["annual_rate"] for t, info in tracks.items()},
         "net_income_now": incomes[0],
         "net_income_in_5_years": incomes[5],
         "income_outlook": outlook,
@@ -351,6 +455,7 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
         "max_payment": max_payment,
         "early_repay_year": early_repay_year,
         "max_cpi_share": max_cpi_share,
+        "stated_tolerance": stated_tolerance,
         "risk_profile": profile_risk,
         "alternatives": alternatives,
         "recommended": recommended,
@@ -358,10 +463,37 @@ def build_mix(client_id: int, loan_amount: int | None = None, years: int | None 
     }
 
 
+# ---------- amortization schedule (used by the UI, not an agent tool) ----------
+
+def amortization_schedule(alternative: dict, years: int) -> list[dict]:
+    """Yearly Spitzer schedule of one build_mix alternative at today's rates, without CPI:
+    payments, interest, principal and the balance left at the end of each year."""
+    rows = []
+    for y in range(1, years + 1):
+        paid = interest = 0.0
+        balance = 0.0
+        for t in alternative["tracks"]:
+            amount, rate = t["amount"], t["annual_rate"]
+            start = remaining_balance(amount, rate, years, y - 1)
+            end = remaining_balance(amount, rate, years, y)
+            year_paid = monthly_payment(amount, rate, years) * 12
+            paid += year_paid
+            interest += year_paid - (start - end)
+            balance += end
+        rows.append({"year": y, "paid": round(paid), "interest": round(interest),
+                     "principal": round(paid - interest), "balance": round(balance)})
+    return rows
+
+
 # ---------- tool 4 (write action: call only after the advisor confirms) ----------
 
-def save_proposal(client_id: int, alternative: str, advisor_note: str) -> dict:
-    """Append the advisor's decision to data/proposals.csv."""
+def save_proposal(client_id: int, alternative: str, advisor_note: str,
+                  analysis: dict | None = None) -> dict:
+    """Append the advisor's decision to the proposals table (data/proposals.csv or Supabase).
+
+    `analysis` is the build_mix result the advisor saw (the app passes it; the model cannot).
+    Its recommendation is saved as is, so a re-run with default arguments cannot replace it.
+    """
     if alternative not in TEMPLATES:
         return {"error": f"alternative must be one of {sorted(TEMPLATES)}, got {alternative!r}"}
     if not isinstance(advisor_note, str) or len(advisor_note) > NOTE_MAX_LEN:
@@ -369,13 +501,18 @@ def save_proposal(client_id: int, alternative: str, advisor_note: str) -> dict:
     profile = get_client_profile(client_id)
     if "error" in profile:
         return profile
-    mix = build_mix(client_id)
-    recommended = mix.get("recommended") or ""
+    if analysis is None:
+        analysis = build_mix(client_id)
+    elif analysis.get("client_id") != client_id:
+        return {"error": f"הניתוח שהוצג הוא של לקוח {analysis.get('client_id')} ולא של {client_id}. "
+                         "יש לנתח את הלקוח לפני השמירה."}
+    if alternative not in {a["name"] for a in analysis.get("alternatives", [])}:
+        return {"error": f"החלופה {alternative!r} לא הייתה חלק מהניתוח שהוצג."}
+    recommended = analysis.get("recommended") or ""
     row = {"client_id": client_id, "alternative": alternative, "advisor_note": advisor_note,
            "recommended": recommended, "saved_at": datetime.now().isoformat(timespec="seconds")}
     try:
-        with open(DATA_DIR / "proposals.csv", "a", newline="", encoding="utf-8") as f:
-            csv.DictWriter(f, fieldnames=list(row)).writerow(row)
+        storage.append_row(DATA_DIR, "proposals.csv", row)
     except OSError as e:
         return {"error": f"cannot save proposal: {e}"}
     return {"saved": True, **row}

@@ -6,7 +6,11 @@ Same seed -> same files. All values are synthetic; rates are illustrative only.
 
 import csv
 import random
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import tools  # noqa: E402  (same Spitzer formula as the agent's tools)
 
 SEED = 42
 N_RANDOM_CLIENTS = 36
@@ -21,6 +25,24 @@ TRACKS = [
     ("fixed_cpi_linked", 0.0330, 0, 1, 0.030, "קבועה צמודה"),
     ("variable_5y_linked", 0.0350, 1, 1, 0.010, "משתנה כל 5 שנים צמודה"),
 ]
+
+# Rate table (data/rates.csv): the rate of each track by loan-to-value and term bracket.
+# Synthetic spreads over the base rate above: a higher LTV costs more for every track, and a
+# longer term costs more for the fixed tracks (the bank commits to the rate for longer).
+# The advisor updates data/rates.csv by hand when bank rates change.
+LTV_SPREADS = [(0.45, -0.0010), (0.60, 0.0000), (0.75, 0.0015)]     # (ltv_max, spread)
+YEARS_SPREADS = [(15, -0.0020), (25, 0.0000), (30, 0.0020)]         # (years_max, spread)
+TERM_SENSITIVE = {"fixed_unlinked", "fixed_cpi_linked"}             # variable tracks: LTV only
+
+
+def rate_rows() -> list[tuple]:
+    rows = []
+    for track, base, *_rest in TRACKS:
+        for ltv_max, ltv_spread in LTV_SPREADS:
+            for years_max, years_spread in YEARS_SPREADS:
+                spread = ltv_spread + (years_spread if track in TERM_SENSITIVE else 0.0)
+                rows.append((track, ltv_max, years_max, round(base + spread, 4)))
+    return rows
 
 # Synthetic real annual growth of net income by occupation / field of study.
 # base_income: typical net monthly income of one earner (ILS) used for random clients.
@@ -41,8 +63,8 @@ OCCUPATIONS = [
 ]
 
 CLIENT_FIELDS = [
-    "client_id", "age", "earners", "children", "occupation", "employment_type",
-    "seniority_years", "net_income", "income_outlook", "property_price", "equity",
+    "client_id", "full_name", "age", "earners", "children", "occupation", "employment_type",
+    "seniority_years", "net_income", "monthly_obligations", "income_outlook", "property_price", "equity",
     "loan_amount", "dwelling_type", "goal_years", "goal_max_payment",
     "goal_early_repay_year", "volatility_tolerance", "goal_low_cpi", "plans_text",
 ]
@@ -54,6 +76,31 @@ NEUTRAL_PLANS = [
     "מחפשים שקט ויציבות.",
     "",
 ]
+
+# Fictional names. A separate seeded generator, so adding names leaves the other data unchanged.
+MALE_NAMES = ["דניאל", "יונתן", "איתי", "עומר", "נועם", "אורי", "אלון", "רועי", "יואב", "עידו",
+              "אביב", "גיל", "תומר", "אסף", "עמית", "משה", "דוד", "יוסי", "חיים", "רן"]
+FEMALE_NAMES = ["נועה", "מיכל", "שירה", "תמר", "יעל", "רוני", "הילה", "ליאת", "מאיה", "אורית",
+                "רחל", "שרון", "ענבל", "דנה", "קרן", "עדי", "טל", "גלית", "אפרת", "לימור"]
+SURNAMES = ["כהן", "לוי", "מזרחי", "פרץ", "ביטון", "אברהם", "פרידמן", "אזולאי", "דהן", "שפירא",
+            "גבאי", "אוחיון", "חדד", "רוזן", "קפלן", "שלום", "גולן", "ברק", "סלע", "אשכנזי"]
+FEMALE_ANCHORS = {117}  # the example questions refer to client 117 in the feminine
+
+
+def assign_names(clients: list[dict], rng: random.Random) -> None:
+    used = set()
+    for c in clients:
+        if c["client_id"] in ANCHOR_IDS:
+            female = c["client_id"] in FEMALE_ANCHORS
+        else:
+            female = rng.random() < 0.5
+        while True:
+            name = f'{rng.choice(FEMALE_NAMES if female else MALE_NAMES)} {rng.choice(SURNAMES)}'
+            if name not in used:
+                used.add(name)
+                c["full_name"] = name
+                break
+
 
 LTV_RANGE = {"sole": (0.50, 0.73), "replacement": (0.45, 0.68), "investment": (0.30, 0.48)}
 
@@ -112,14 +159,11 @@ ANCHOR_CLIENTS = [
 ]
 
 
+ANCHOR_IDS = {c["client_id"] for c in ANCHOR_CLIENTS}
+
+
 def round_to(value: float, step: int) -> int:
     return int(round(value / step) * step)
-
-
-def annuity_factor(annual_rate: float, years: int) -> float:
-    """Monthly payment per 1 ILS of loan (Spitzer)."""
-    r, n = annual_rate / 12, years * 12
-    return r / (1 - (1 + r) ** -n)
 
 
 def outlook_for(rng: random.Random, occupation: str, growth: float) -> str:
@@ -158,7 +202,7 @@ def random_client(rng: random.Random, client_id: int) -> dict:
     # Size the loan so the target payment-to-income is realistic (25%-45%),
     # using an average rate of 4.5% only for sizing; tools recompute everything.
     target_pti = rng.uniform(0.25, 0.45)
-    loan = net_income * target_pti / annuity_factor(0.045, goal_years)
+    loan = net_income * target_pti / tools.monthly_payment(1, 0.045, goal_years)
     ltv = rng.uniform(*LTV_RANGE[dwelling_type])
     property_price = round_to(loan / ltv, 50_000)
     equity = round_to(property_price * (1 - ltv), 10_000)
@@ -183,6 +227,7 @@ def build_clients(rng: random.Random) -> list[dict]:
     while len(clients) < N_RANDOM_CLIENTS + len(ANCHOR_CLIENTS):
         client = anchors.get(client_id) or random_client(rng, client_id)
         client["loan_amount"] = client["property_price"] - client["equity"]
+        client.setdefault("monthly_obligations", 0)  # no rng call: the other answers stay the same
         clients.append(client)
         client_id += 1
     return clients
@@ -198,10 +243,12 @@ def write_csv(path: Path, header: list[str], rows: list) -> None:
 def main() -> None:
     rng = random.Random(SEED)
     clients = build_clients(rng)
+    assign_names(clients, random.Random(SEED + 1))
 
     write_csv(DATA_DIR / "tracks.csv",
               ["track", "annual_rate", "is_variable", "is_cpi_linked", "prepay_fee", "label_he"],
               TRACKS)
+    write_csv(DATA_DIR / "rates.csv", ["track", "ltv_max", "years_max", "annual_rate"], rate_rows())
     write_csv(DATA_DIR / "income_growth.csv",
               ["occupation", "annual_growth", "label_he"],
               [(o, g, label) for o, g, _base, label in OCCUPATIONS])
